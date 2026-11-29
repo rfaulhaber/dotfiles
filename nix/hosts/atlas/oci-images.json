@@ -30,8 +30,8 @@
     },
     "postgres": {
       "image": {
-        "version": "17.11-alpine",
-        "digest": "sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0"
+        "version": "17.12-alpine",
+        "digest": "sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73"
       }
     }
   },
@@ -43,8 +43,8 @@
   },
   "grafana": {
     "image": {
-      "version": "13.3.1",
-      "digest": "sha256:0615ec4fbd4072004b7d86b46ded63013a74b7d6eb1119273dd89e8fa25c13cf"
+      "version": "13.3.2",
+      "digest": "sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101"
     }
   },
   "immich": {
@@ -54,8 +54,8 @@
     },
     "postgres": {
       "image": {
-        "version": "14-vectorchord1.1.1-pgvector0.8.5",
-        "digest": "sha256:beb5368452aaff022cc4a7d724c35e04810e6548a5b4841a3e1372f7913c9863"
+        "version": "14-vectorchord1.1.1-pgvector0.8.7",
+        "digest": "sha256:a363c71004f469d61b049703935da4725f90db793ba2efa7e451e6313f0e8dac"
       }
     },
     "redis": {
@@ -97,8 +97,8 @@
   },
   "loki": {
     "image": {
-      "version": "3.7.10",
-      "digest": "sha256:b43c257ccfc925d4a50b8717cac61a3b51df8c48d01847936057e5c4075a24a7"
+      "version": "3.7.11",
+      "digest": "sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e"
     }
   },
   "miniflux": {
