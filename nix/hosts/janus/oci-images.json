@@ -11,7 +11,7 @@
       },
       "traefik": {
         "version": "v3.7",
-        "digest": "sha256:a6c0194dda77bcb804824580f36fa7edc56e315b1acfe933366c8b52844a78a4"
+        "digest": "sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28"
       }
     }
   },
@@ -19,19 +19,19 @@
     "images": {
       "dashboard": {
         "version": "latest",
-        "digest": "sha256:3e8a714e2966f96201b817657cf5b6e4304b947b88341fe99639214fb440ea9c"
+        "digest": "sha256:0b06599c1ce9b91448faf3fae682fe66603c67034b2bd093dc66165283d031cd"
       },
       "signal": {
         "version": "latest",
-        "digest": "sha256:075086a1b38cca814ec0699ec9aa509b6a0f078453f19ebac52934593fd5d6de"
+        "digest": "sha256:b26fb37e177118bf4910feed7f48f15c0c7b5bed81e35eb4b01d585caf21ac4f"
       },
       "relay": {
         "version": "latest",
-        "digest": "sha256:1b27bbadef5ae7632c46c086c91a872dad7a024aaeb2e0ee7a99faeba23c859f"
+        "digest": "sha256:a6f26047934d0a9cf03e644e91f37c4816366ccd0e755347c8b00b2619e86a3f"
       },
       "management": {
         "version": "latest",
-        "digest": "sha256:e9336e426dbdcd8fc8c65cde3183ffaf4007ed9f128d868e9e4f4f8b923bec84"
+        "digest": "sha256:9e8767e019fcf0a5dca3021eb6e139db3e44950e0ea6a5df5fe3a2433f3dcf15"
       },
       "coturn": {
         "version": "latest",
