@@ -14,7 +14,7 @@
   "jellyfin": {
     "image": {
       "version": "latest",
-      "digest": "sha256:b10044530553b2506f06279bf0b5223f9534f434f87a277da4b8fa8ac386cb58"
+      "digest": "sha256:1c60c32d1de1529cc58ea6c7879dd47f89d0d88082b085a66214243de3150b5c"
     }
   },
   "newt": {
@@ -48,7 +48,7 @@
   "wolf-den": {
     "image": {
       "version": "stable",
-      "digest": "sha256:8aa5e3ab0696d7606a4a6a00c7b8e5539498d5c9e839a4e1a53a4331849bceb8"
+      "digest": "sha256:c457b33e729a664009c30546d430693795ac8833aa81c13436feff4d64284a34"
     }
   }
 }
