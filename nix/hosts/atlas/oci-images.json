@@ -86,7 +86,7 @@
   "lidarr": {
     "image": {
       "version": "nightly",
-      "digest": "sha256:0db4488f80216a822949a1f4a85f10bb27d742003a61398f0252f4ae3a03a891"
+      "digest": "sha256:c788e1cfab4802e4e7850ac0e878a1e8412ba90f5873cf72d276d405103f8d12"
     }
   },
   "linkding": {
