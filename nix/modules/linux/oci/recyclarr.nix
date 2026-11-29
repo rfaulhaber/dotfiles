@@ -9,6 +9,55 @@ with lib; let
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
 
+  # Custom formats the TRaSH guide does not ship, keyed by service. Recyclarr
+  # loads them through a local resource provider, after which instance bodies
+  # reference them by trash_id exactly like guide formats. The trash_ids are
+  # arbitrary but must stay stable: recyclarr tracks the formats it created by
+  # them.
+  localCustomFormats = {
+    sonarr = [
+      {
+        trash_id = "87eb1320d4a842f5308a0fc50cb938ba";
+        name = "French-only Groups";
+        includeCustomFormatWhenRenaming = false;
+        # A group belongs here when its files in this library overwhelmingly
+        # carry neither English audio nor English subtitles. Their MULTi
+        # releases name no language, so nothing short of the group identifies
+        # them.
+        specifications = [
+          {
+            name = "French-only release groups";
+            implementation = "ReleaseGroupSpecification";
+            negate = false;
+            required = false;
+            fields.value = "^(2B1C|Tsundere-Raws|DEUTERiUM)$";
+          }
+        ];
+      }
+    ];
+  };
+
+  # Real files rather than a linkFarm: the directory is bind-mounted into the
+  # container, where symlinks back into /nix/store would dangle.
+  localFormatsDir = service: formats:
+    pkgs.runCommand "recyclarr-${service}-custom-formats" {} (
+      "mkdir $out\n"
+      + concatMapStrings (cf: "cp ${pkgs.writeText "${cf.trash_id}.json" (builtins.toJSON cf)} $out/${cf.trash_id}.json\n")
+      formats
+    );
+
+  # JSON is valid YAML, and settings.yml holds nothing else.
+  settingsYamlFile = pkgs.writeText "settings.yml" (builtins.toJSON {
+    resource_providers =
+      mapAttrsToList (service: _: {
+        name = "local-${service}";
+        type = "custom-formats";
+        inherit service;
+        path = "/config/custom-formats/${service}";
+      })
+      localCustomFormats;
+  });
+
   enabledInstances = {
     # TODO generate yaml more dynamically
     sonarr_main = {
@@ -26,10 +75,11 @@ with lib; let
       # profile than marked permanently unmet; assigning series is a separate
       # decision from defining the profile.
       #
-      # until_score 0, unlike radarr's: the only custom formats here are audio
+      # until_score 0, unlike radarr's: the positive scores here are audio
       # tiebreakers, and re-downloading an episode because a DD+ release turned
-      # up is not worth the churn. Scores decide which release wins at grab
-      # time and nothing else.
+      # up is not worth the churn. A file scoring below zero — one a -10000
+      # rejection matches after the fact — stays upgradeable until a release
+      # that clears it turns up, which is the point of scoring it.
       body = ''
         quality_definition:
           type: series
@@ -43,6 +93,18 @@ with lib; let
               until_score: 0
 
         custom_formats:
+          # French releases. The guide's Language: Not Original (already in
+          # the profile at -10000) rejects anything parsed as a French dub,
+          # but two shapes reach it parsed as the original language alone:
+          # MULTi releases, since no indexer here sets Multi Languages, and
+          # VOSTFR releases, original audio with French subtitles only.
+          - trash_ids:
+              - 07a32f77690263bb9fda1842db7e273f # VOSTFR
+              - 87eb1320d4a842f5308a0fc50cb938ba # French-only Groups (local)
+            assign_scores_to:
+              - name: "WEB-1080p (Alternative)"
+                score: -10000
+
           - trash_ids:
               - 4232a509ce60c4e208d13825b7c06264 # DD+ ATMOS
             assign_scores_to:
@@ -369,11 +431,15 @@ in {
       environment = {
         "TZ" = cfg.timezone;
       };
-      volumes = [
-        "${cfg.baseDir}:/config"
-        "${recyclarrYamlFile}:/config/recyclarr.yml:ro"
-        "${config.sops.templates."recyclarr-secrets-yml".path}:/config/secrets.yml:ro"
-      ];
+      volumes =
+        [
+          "${cfg.baseDir}:/config"
+          "${recyclarrYamlFile}:/config/recyclarr.yml:ro"
+          "${settingsYamlFile}:/config/settings.yml:ro"
+          "${config.sops.templates."recyclarr-secrets-yml".path}:/config/secrets.yml:ro"
+        ]
+        ++ mapAttrsToList (service: formats: "${localFormatsDir service formats}:/config/custom-formats/${service}:ro")
+        localCustomFormats;
       extraOptions =
         netOpts
         ++ [
