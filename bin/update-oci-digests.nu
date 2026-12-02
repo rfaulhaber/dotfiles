@@ -21,7 +21,11 @@
 #       Bump one pinned entry, addressed by the dotted path the newer-version
 #       warning prints (e.g. janus.pangolin.images.pangolin). Without a
 #       version, moves to the newest upstream tag of the same shape; with
-#       one, pins exactly that tag. Honours DRY_RUN; writes no reports.
+#       one, pins exactly that tag. Honors DRY_RUN; writes no reports.
+#   update-oci-digests.nu update-all [host ...] [--allow-major]
+#       Bump every pinned entry (on the named hosts, or all) to the newest
+#       tag on its current major in one pass. Database images and new majors
+#       are only listed, for `update` to take one at a time. Honors DRY_RUN.
 #
 # This script does NOT touch git — it leaves modified files in the working
 # tree for the caller (a CI follow-up step, or a human running locally) to
@@ -242,10 +246,17 @@ def list-tags [repo: string] {
 
 # Greatest same-shape tag above `tag`, plus how many there are. Returns null
 # when the pin is already current.
-def newer-than [tags: list<string>, tag: string] {
+def newer-than [
+    tags: list<string>
+    tag: string
+    --same-major # only consider tags whose leading number matches `tag`'s
+] {
     let shape = (tag-shape $tag)
     let current = (tag-nums $tag)
-    let newer = ($tags | where {|t| (tag-shape $t) == $shape and (version-gt (tag-nums $t) $current) })
+    let newer = ($tags | where {|t|
+        let nums = (tag-nums $t)
+        (tag-shape $t) == $shape and (version-gt $nums $current) and ((not $same_major) or ($nums | first) == ($current | first))
+    })
     if ($newer | is-empty) {
         null
     } else {
@@ -446,6 +457,7 @@ def main [...hosts: string]: nothing -> nothing {
             print $"     ($w.host).($path_str): ($w.repo):($w.tag) → ($w.latest) \(($w.newer_count) newer tag\(s\)\)"
         }
         print "   Bump one with: nu bin/update-oci-digests.nu update <host>.<path> [version]"
+        print "   or every same-major one with: nu bin/update-oci-digests.nu update-all [host ...]"
         print ""
     }
 
@@ -459,7 +471,7 @@ def main [...hosts: string]: nothing -> nothing {
             $"| `($w.host)` | `($path_str)` | `($w.repo):($w.tag)` | `($w.latest)` |"
         } | str join "\n")
         ($"## Pinned images behind upstream\n\n($version_warnings | length) pinned image\(s\) have a newer version on the same tag line. "
-            + "Digest refreshes cannot move a pinned tag — run `nu bin/update-oci-digests.nu update <host>.<path> [version]` locally to bump one.\n\n"
+            + "Digest refreshes cannot move a pinned tag — run `nu bin/update-oci-digests.nu update <host>.<path> [version]` locally to bump one, or `update-all` for every same-major bump.\n\n"
             + $"| Host | Module path | Pinned | Newest |\n| --- | --- | --- | --- |\n($rows)\n\n")
         | save --append $summary_file
     }
@@ -617,6 +629,167 @@ def "main update" [
         exit 1
     }
     print "OK — review the diff before committing."
+}
+
+# Database images never move in bulk: a major needs a dump and restore, and
+# even a same-major tag can change an extension's on-disk format (immich's
+# postgres tags carry vectorchord and pgvector versions). Matching on the
+# repository's last segment catches ghcr.io/immich-app/postgres too.
+def database-repo? [repo: string] {
+    ($repo | split row "/" | last) in [postgres mariadb mysql mongo]
+}
+
+# Act on the whole newer-version warning block in one pass. The routine case
+# is a run of minor and patch releases where the only edit is the version, so
+# every pinned entry moves to the newest tag on its current major. Whatever
+# deserves the release notes first — a new major, a database image — is listed
+# instead, for `update` to take one at a time.
+def "main update-all" [
+    ...hosts: string # hosts to cover; every host with an oci-images.json when omitted
+    --allow-major    # also take a newer major, except on database images
+]: nothing -> nothing {
+    let known = (ls nix/hosts/*/oci-images.json | each {|f|
+        {host: ($f.name | path dirname | path basename), file: $f.name}
+    })
+    let unknown = ($hosts | where {|h| $h not-in ($known | get host) })
+    if not ($unknown | is-empty) {
+        error -e $"No oci-images.json for: ($unknown | str join ', ')"
+        exit 1
+    }
+    let targets = if ($hosts | is-empty) { $known } else { $known | where host in $hosts }
+
+    let pinned = ($targets | each {|h|
+        print $"=== Inspecting ($h.host) ==="
+        let rendered = (rendered-images $h.host)
+        find-image-specs (open $h.file) | par-each {|s|
+            let repo = (query-repo $h.host $s.path)
+            if not $repo.ok {
+                print -e $"  FAIL    ($h.host).($s.path | str join '.'): ($repo.error)"
+                null
+            } else {
+                let tag = (resolve-tag $rendered $repo.repository $s)
+                if (pinned-tag? $tag) {
+                    {host: $h.host, path: $s.path, version: $s.version, repo: $repo.repository, tag: $tag}
+                }
+            }
+        } | compact
+    } | flatten)
+
+    if ($pinned | is-empty) {
+        print "No pinned images on the selected hosts."
+        exit 0
+    }
+
+    let tag_lists = ($pinned
+        | get repo
+        | uniq
+        | par-each {|repo| {repo: $repo, result: (list-tags $repo)} }
+        | reduce --fold {} {|it, acc| $acc | upsert $it.repo $it.result })
+
+    let plans = ($pinned | par-each {|p|
+        let target = $"($p.host).($p.path | str join '.')"
+        let listing = ($tag_lists | get $p.repo)
+        let newest = if $listing.ok { newer-than $listing.tags $p.tag }
+        if not $listing.ok {
+            {kind: "failure", target: $target, detail: $listing.error}
+        } else if $newest == null {
+            null
+        } else if (database-repo? $p.repo) {
+            {kind: "held", target: $target, detail: $"($p.repo):($p.tag) → ($newest.latest) \(database image\)"}
+        } else {
+            let pick = if $allow_major { $newest } else { newer-than $listing.tags $p.tag --same-major }
+            if $pick == null {
+                {kind: "held", target: $target, detail: $"($p.repo):($p.tag) → ($newest.latest) \(new major\)"}
+            } else {
+                # As in `update`: a GPU suffix belongs to the fetched tag, never
+                # to the version written back.
+                let suffix = ($p.tag | str substring ($p.version | str length)..)
+                let version = ($pick.latest | str substring 0..<(($pick.latest | str length) - ($suffix | str length)))
+                let fetched = (fetch-digest $p.repo $pick.latest)
+                if not $fetched.ok {
+                    {kind: "failure", target: $target, detail: $fetched.error}
+                } else {
+                    {
+                        kind: "bump"
+                        target: $target
+                        host: $p.host
+                        path: $p.path
+                        repo: $p.repo
+                        from: $p.tag
+                        to: $pick.latest
+                        newest: $newest.latest
+                        version: $version
+                        digest: $fetched.digest
+                    }
+                }
+            }
+        }
+    } | compact | sort-by target)
+
+    let bumps = ($plans | where kind == "bump")
+    let held = ($plans | where kind == "held")
+    let failures = ($plans | where kind == "failure")
+
+    print ""
+    for b in $bumps {
+        print $"  BUMP    ($b.target): ($b.repo):($b.from) → ($b.to)"
+        if (tag-nums $b.from | first) != (tag-nums $b.to | first) {
+            warn "          major version change — read the upstream release notes before deploying"
+        }
+        if $b.newest != $b.to {
+            print $"          a newer major is out too \(($b.newest)\); left for `update`"
+        }
+    }
+
+    if not ($held | is-empty) {
+        print ""
+        warn $"($held | length) pinned image\(s\) left alone — read the release notes, then take each with `update <host>.<path> [version]`:"
+        for h in $held {
+            print $"     ($h.target): ($h.detail)"
+        }
+    }
+
+    if not ($failures | is-empty) {
+        print ""
+        error $"($failures | length) pinned image\(s\) could not be checked:"
+        for f in $failures {
+            print $"     ($f.target): ($f.detail)"
+        }
+    }
+
+    print ""
+    if ($bumps | is-empty) {
+        print "Nothing to bump."
+        exit 0
+    }
+    if $dry_run {
+        print "DRY_RUN=true — not writing files or validating."
+        exit 0
+    }
+
+    let touched = ($bumps | get host | uniq)
+    for host in $touched {
+        let file = ($targets | where host == $host | first | get file)
+        let updated = ($bumps | where host == $host | reduce --fold (open $file) {|b, m|
+            deep-set (deep-set $m ($b.path ++ ["version"]) $b.version) ($b.path ++ ["digest"]) $b.digest
+        })
+        $updated | to json --indent 2 | save -f $file
+    }
+
+    print "=== Validating touched hosts ==="
+    let broken = ($touched | each {|h|
+        print $"  nix eval ($h)"
+        let result = (eval-toplevel $h)
+        if not $result.ok {
+            print -e $result.stderr
+            $h
+        }
+    } | compact)
+    if not ($broken | is-empty) {
+        error -e $"($broken | str join ', ') no longer evaluate; their oci-images.json files are left modified for inspection."
+        exit 1
+    }
+    print $"Bumped ($bumps | length) image\(s\) across ($touched | length) host\(s\) — review the diff before committing."
 }
 
 def warn [--error, message: string]: nothing -> nothing {

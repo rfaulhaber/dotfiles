@@ -79,10 +79,20 @@ nu bin/update-oci-digests.nu update janus.pangolin.images.pangolin
 nu bin/update-oci-digests.nu update janus.pangolin.images.pangolin 1.22.2
 ```
 
-It honours `DRY_RUN`. A floating tag with no version given is refused rather than guessed, and a
+It honors `DRY_RUN`. A floating tag with no version given is refused rather than guessed, and a
 change of major version is flagged but not blocked. **Never edit `version` by hand without
 re-running** — the digest is what podman actually pulls, so a bumped version beside a stale digest
 silently deploys the old image.
+
+When the warning block is a run of minor and patch releases, take them all at once with `update-all`. It moves every pinned entry to the newest tag on its current major, writes each touched host once, then evaluates those hosts. Database images (`postgres`, `mariadb`, `mysql`, `mongo`, matched on the repository's last segment) and new majors are never taken; they are listed at the end with their targets, for `update` once the release notes have been read. `--allow-major` lifts the major restriction but never the database one. Like `update`, it honors `DRY_RUN`.
+
+```nu
+# every host, or name some
+nu bin/update-oci-digests.nu update-all
+nu bin/update-oci-digests.nu update-all atlas janus
+```
+
+A same-major bump is still a release: skim the `BUMP` lines before deploying. Traefik bundled with Pangolin is the standing exception to "same major is safe": take a Traefik minor only once the Pangolin release in use ships with it.
 
 Comparison is by tag *shape*: digit runs are normalized to `#` and only tags of the same shape are
 compared. That is why `17.2-alpine` is never measured against `17.2-alpine3.16` (a different
