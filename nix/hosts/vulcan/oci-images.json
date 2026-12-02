@@ -8,13 +8,13 @@
   "plex": {
     "image": {
       "version": "latest",
-      "digest": "sha256:31e4c2de666cd130bc389133b6c63af08912559d992370e52822f8f229185aef"
+      "digest": "sha256:1e9b3d440cae2c514a0d59d75171d49596f2da40acb013a1dd364155b8060574"
     }
   },
   "jellyfin": {
     "image": {
       "version": "latest",
-      "digest": "sha256:1c60c32d1de1529cc58ea6c7879dd47f89d0d88082b085a66214243de3150b5c"
+      "digest": "sha256:9f26191bf81291cc4b5daf8459813b28bbeec8f3ded052d0c17cba892b261f6d"
     }
   },
   "newt": {
@@ -42,7 +42,7 @@
   "wolf": {
     "image": {
       "version": "stable",
-      "digest": "sha256:47ce7a0b67ee6645d2c6fefd8fdda7fee49a00e327c39597a04e84a0cd052910"
+      "digest": "sha256:1e90e85a0527ea399e239efc9a1331d7fd702045c8540ec8cf0c816fdf090aa8"
     }
   },
   "wolf-den": {

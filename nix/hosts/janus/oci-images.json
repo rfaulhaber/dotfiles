@@ -2,8 +2,8 @@
   "pangolin": {
     "images": {
       "pangolin": {
-        "version": "1.27.1",
-        "digest": "sha256:4ed4ac98054a33646848e419f8196fdedd80dacc7c6cb37fdee22c20ab6a29f3"
+        "version": "1.27.2",
+        "digest": "sha256:c239b2f2e84a444f67ff0f61671fe6955308fda8212a2a8009f462f44cd34796"
       },
       "gerbil": {
         "version": "latest",
@@ -23,15 +23,15 @@
       },
       "signal": {
         "version": "latest",
-        "digest": "sha256:b26fb37e177118bf4910feed7f48f15c0c7b5bed81e35eb4b01d585caf21ac4f"
+        "digest": "sha256:01cd37b0c8a923d4b295a9ee57c540c46b815a67b064c37eaa2689c31b0ae5aa"
       },
       "relay": {
         "version": "latest",
-        "digest": "sha256:a6f26047934d0a9cf03e644e91f37c4816366ccd0e755347c8b00b2619e86a3f"
+        "digest": "sha256:8fe0bec169a2889b80124b5835733b70bb33efd0da1166f50b55fbc233cfb158"
       },
       "management": {
         "version": "latest",
-        "digest": "sha256:9e8767e019fcf0a5dca3021eb6e139db3e44950e0ea6a5df5fe3a2433f3dcf15"
+        "digest": "sha256:608c638914440799bf811bed9642ded3ffbd1f4294b5d70c69e8ac8cf867ef2e"
       },
       "coturn": {
         "version": "latest",
