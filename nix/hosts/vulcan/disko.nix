@@ -71,7 +71,11 @@
           "root" = {
             type = "zfs_fs";
             mountpoint = "/";
-            options.mountpoint = "legacy";
+            options = {
+              mountpoint = "legacy";
+              # Needed for the journal's wheel-read ACLs; see configuration.nix.
+              acltype = "posix";
+            };
           };
           "nix" = {
             type = "zfs_fs";

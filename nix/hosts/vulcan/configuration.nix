@@ -45,7 +45,14 @@
       };
     };
     services = {
-      zfs.enable = true;
+      zfs = {
+        enable = true;
+        # systemd-tmpfiles grants wheel read access to /var/log/journal through
+        # POSIX ACLs. With ZFS's default acltype=off those rules fail silently
+        # and only root can read the journal. Declared here as well as in
+        # disko.nix because disko never runs on the installed host.
+        datasets."zroot/root".properties.acltype = "posix";
+      };
       sudo-rs.enable = true;
       observability-agent = {
         enable = true;

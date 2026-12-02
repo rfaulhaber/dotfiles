@@ -165,6 +165,9 @@
             mode = "0755";
           };
         in {
+          # systemd-tmpfiles grants wheel read access to /var/log/journal
+          # through POSIX ACLs, which ZFS's default acltype=off silently drops.
+          "zroot/root".properties.acltype = "posix";
           "zroot/enc/home/${config.user.name}/cache" = cacheDataset "${config.user.home}/.cache";
           "zroot/enc/home/${config.user.name}/containers" = cacheDataset "${config.user.home}/.local/share/containers";
           "games/steam" = publicDataset "/games/steam";
