@@ -55,11 +55,6 @@
       sops = {
         enable = true;
         secrets = {
-          unsplash = {
-            owner = config.user.name;
-            group = "staff"; # TODO more dynamic?
-            mode = "0440";
-          };
           # WireGuard config from AirVPN's Config Generator; root-only since
           # only `sudo wg-quick` reads it.
           "airvpn.conf" = {};

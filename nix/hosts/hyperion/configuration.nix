@@ -84,7 +84,6 @@
         keyFile = "/var/lib/host-keys/sops.age";
         secrets =
           {
-            unsplash = userSecret // {mode = "0440";};
             # used by nix.extraOptions to set access-tokens for github.com
             # and avoid rate limits when fetching flake inputs
             github = {};
