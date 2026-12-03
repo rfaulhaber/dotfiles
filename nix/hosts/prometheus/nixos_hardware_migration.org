@@ -268,8 +268,8 @@ Phase 2, so there is nothing to push.
   ];
   trusted-public-keys = [
     "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM="
-    "vulcan.lan-1:Zu8N+6EtaIeDTyCVpR15uvIYYByZqMmd8W09vu8GKl8="
-    "prometheus.lan-1:GetZTCVHg6NcVVteshbEZQbyMzZfIATcsIgt7si5Lmo="
+    "vulcan.lan-2:PjPuwuwj0doS/q0fZzCMWnkIzq2PGiIih0nCahtV/zI="
+    "prometheus.lan-2:PFueVSEIEiCzuoENanN0w921K31Or/zHpVzDJ3dbt34="
   ];
   #+end_src
   Rebuild hyperion, then confirm a no-op =deploy-rs= run of prometheus

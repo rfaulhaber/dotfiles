@@ -57,8 +57,8 @@
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
       "nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI="
       "niri.cachix.org-1:Wv0OmO7PsuocRKzfDoJ3mulSl7Z6oezYhGhR+3W2964="
-      "vulcan.lan-1:Zu8N+6EtaIeDTyCVpR15uvIYYByZqMmd8W09vu8GKl8="
-      "prometheus.lan-1:GetZTCVHg6NcVVteshbEZQbyMzZfIATcsIgt7si5Lmo="
+      "vulcan.lan-2:PjPuwuwj0doS/q0fZzCMWnkIzq2PGiIih0nCahtV/zI="
+      "prometheus.lan-2:PFueVSEIEiCzuoENanN0w921K31Or/zHpVzDJ3dbt34="
     ]
     # Held only by the macOS CI job (the EOS_CACHE_SIGNING_KEY secret), so only
     # the hosts that consume that cache trust it.
