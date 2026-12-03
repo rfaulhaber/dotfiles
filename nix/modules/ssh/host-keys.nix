@@ -1,6 +1,6 @@
-# Fleet ed25519 host keys. sops-nix derives each host's age identity from this
-# same key, so a replacement is checked by confirming `ssh-to-age` turns it
-# into that host's recipient in .sops.yaml.
+# Fleet ed25519 host keys. sops doesn't use them: each host decrypts with a
+# standalone post-quantum age identity in its sops keyFile, so a host key can
+# be replaced without touching .sops.yaml.
 {
   atlas = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIq6iZ6dkKISb/PFpkSqNhwWTBCXI+Pr0MStILXbo6nG";
   hecate = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJpL68fdoen/7ejcXiWDCDAHFTEf7p24/H0nLa3q0U/3";

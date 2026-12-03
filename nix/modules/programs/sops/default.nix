@@ -26,14 +26,23 @@ in {
       default = {};
     };
     keyFile = mkOption {
-      description = "Path to default system key file.";
+      description = ''
+        age identity file sops-nix decrypts with at activation. It holds the
+        host's post-quantum identity, which nothing else can regenerate, so it
+        has to be backed up and restored across a reinstall like any other
+        host secret.
+      '';
       type = types.nullOr types.str;
       default = "/etc/sops/age/host.age";
     };
     sshKeyPaths = mkOption {
-      description = "Path to default ssh key file.";
+      description = ''
+        SSH host keys sops-nix converts into age identities. Empty by default:
+        the conversion only yields classic X25519 identities, and every
+        recipient in .sops.yaml is post-quantum.
+      '';
       type = types.listOf types.str;
-      default = ["/etc/ssh/ssh_host_ed25519_key"];
+      default = [];
     };
     userKeyFile = mkOption {
       description = ''

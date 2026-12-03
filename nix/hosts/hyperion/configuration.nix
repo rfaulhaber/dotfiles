@@ -80,9 +80,8 @@
       in {
         enable = true;
         # On zroot/enc/keys, mounted in the initrd by the fileSystems entry
-        # below. sshd is off here, so no SSH host key doubles as an identity.
+        # below.
         keyFile = "/var/lib/host-keys/sops.age";
-        sshKeyPaths = [];
         secrets =
           {
             unsplash = userSecret // {mode = "0440";};

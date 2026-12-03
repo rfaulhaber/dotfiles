@@ -101,11 +101,11 @@ All read-only. Run from hyperion.
   ssh prometheus "^ls -la /boot/firmware" | save prometheus_firmware_listing_before.txt
   #+end_src
 - [ ] Back up host identity off-box. The sops age identity
-  (=age1zpelh87…= in =.sops.yaml=) is derived from
-  =/etc/ssh/ssh_host_ed25519_key= — losing it means re-keying every secret.
-  netbird identity lives in =/var/lib/netbird=.
+  (=prometheus_host_pq= in =.sops.yaml=) lives in =/etc/sops/age/host.age= —
+  losing it means re-keying every secret. The SSH host keys are in
+  =/etc/ssh= and the netbird identity in =/var/lib/netbird=.
   #+begin_src nushell
-  ssh prometheus "sudo tar czf - -C /etc ssh" | save --raw prometheus_etc_ssh.tgz
+  ssh prometheus "sudo tar czf - -C /etc ssh sops" | save --raw prometheus_etc_ssh_sops.tgz
   ssh prometheus "sudo tar czf - -C /var/lib netbird" | save --raw prometheus_netbird_state.tgz
   #+end_src
 - [ ] Confirm the on-disk labels match what =sd-image-aarch64.nix= will
@@ -318,9 +318,9 @@ Pull the SD card and mount the FAT partition on another machine:
 
 ** SD card dead / total loss
 Flash the Phase 2 recovery image. Then restore identity: unpack
-=prometheus_etc_ssh.tgz= over =/etc/ssh= (restores the sops age identity
-and SSH host identity), restore =/var/lib/netbird= or re-enroll with a
-fresh setup key, reboot.
+=prometheus_etc_ssh_sops.tgz= into =/etc= (restores the SSH host keys and
+the sops age identity in =/etc/sops/age/host.age=), restore
+=/var/lib/netbird= or re-enroll with a fresh setup key, reboot.
 
 * Operational costs going forward
 
