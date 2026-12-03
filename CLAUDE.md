@@ -137,7 +137,7 @@ Application configs live in `/config/` and are symlinked to `~/.config/`. Notabl
 Nushell scripts in `/bin/` for system tasks:
 - `zfs-manage.nu` - ZFS pool/dataset management
 - `extract-embedded-subs.nu` - Extract embedded subtitle tracks to sidecar files to avoid Jellyfin's full-container NFS demux
-- `random-wallpaper.nu` - Unsplash wallpaper rotation
+- `random-wallpaper.nu` - Wallpaper rotation from a local pool of images; `seed <user>` downloads an Unsplash user's likes into it by hand (the API guidelines bar automated wallpaper fetching)
 - `exec-emacs-project.nu` - Run a command in the context of a projectile project
 - `open-zellij-workspace.nu` - Pick a project via `noctalia dmenu` and open it in a zellij session
 - `open-ssh-session.nu` - Pick a login host from `~/.ssh/config` via `noctalia dmenu` and open (or re-attach) an `ssh-<host>` zellij session running `ssh <host>`

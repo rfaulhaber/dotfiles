@@ -19,10 +19,7 @@
       dock = {
         enable = true;
       };
-      random-wallpaper = {
-        enable = true;
-        token = config.sops.secrets.unsplash.path;
-      };
+      random-wallpaper.enable = true;
     };
     programs = {
       btop.enable = true;

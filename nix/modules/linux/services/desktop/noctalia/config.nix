@@ -91,8 +91,8 @@ in {
   wallpaper =
     if wallpaper.enable
     then {
-      # The folder the service downloads into, so the picker panel can browse
-      # what has come down recently.
+      # The pool the service rotates through, so the picker panel can browse
+      # the whole collection.
       inherit (wallpaper) directory;
       enabled = true;
       # The random-wallpaper timer decides when to rotate; noctalia only

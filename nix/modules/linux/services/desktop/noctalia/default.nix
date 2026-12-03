@@ -29,7 +29,7 @@ with lib; let
     };
     wallpaper = {
       inherit (cfg.wallpaper) enable;
-      directory = config.modules.desktop.random-wallpaper.storeDir;
+      directory = config.modules.desktop.random-wallpaper.poolDir;
       tile = config.modules.desktop.random-wallpaper.enable;
     };
   };
@@ -40,7 +40,7 @@ in {
     wallpaper.enable = lib.my.mkOptDesc types.bool false ''
       Let noctalia paint the wallpaper on its own background layer. awww is
       dropped, the random-wallpaper service drives noctalia over IPC instead,
-      and the control center gains a tile that fetches a new wallpaper for the
+      and the control center gains a tile that picks a new wallpaper for the
       focused monitor.
     '';
 

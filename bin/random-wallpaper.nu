@@ -2,10 +2,7 @@
 
 const log_file_path = "~/.local/share/random-wallpaper/log.json"
 
-# Downloads kept in --store-dir beyond whatever is on screen. Two outputs on a
-# 30 minute timer turn this over in a few hours, which is enough history for
-# noctalia's picker panel to browse back through.
-const store_keep = 12
+const image_extensions = [jpg jpeg png webp]
 
 # Enumerate connected outputs for the given desktop. Returns a list of strings:
 # - wayland:  output names (e.g. "DP-1", "DP-3") via `awww query --json`
@@ -106,136 +103,206 @@ def wait_for_noctalia [] {
     exit 1
 }
 
-# noctalia re-reads its persisted wallpaper paths at startup, so anything on
-# screen has to survive; beyond that keep only the newest $store_keep files.
-def prune_store [store_dir: string, outputs: list<string>] {
-    let on_screen = (
-        ([null] ++ $outputs)
-        | each {|output|
-            let probe = (
-                if $output == null {
-                    do { ^noctalia msg wallpaper-get } | complete
-                } else {
-                    do { ^noctalia msg wallpaper-get $output } | complete
-                }
-            )
-            if $probe.exit_code == 0 { $probe.stdout | str trim | path basename } else { null }
-        }
-        | compact
-    )
+# The Unsplash photo id behind a pool file, or null for an image from
+# elsewhere. `seed` saves "<id>.jpg"; the site's Download button saves
+# "<photographer>-<id>-unsplash.jpg". Ids are 11 characters and may themselves
+# contain "-", hence the fixed-width match.
+def photo_id [file: string]: nothing -> any {
+    let stem = ($file | path parse | get stem)
+    let from_site = ($stem | parse -r '^(?:.*-)?(?<id>[\w-]{11})-unsplash$')
 
-    ls $store_dir
-        | where type == file
-        | sort-by modified --reverse
-        | skip $store_keep
-        | where {|f| ($f.name | path basename) not-in $on_screen }
-        | each {|f| rm $f.name }
-        | ignore
+    if ($from_site | is-not-empty) {
+        $from_site.0.id
+    } else if ($stem =~ '^[\w-]{11}$') {
+        $stem
+    } else {
+        null
+    }
 }
 
-# Fetch one wallpaper from Unsplash, save it to $dir, append a log record,
-# and return the path to the downloaded file.
-def fetch_wallpaper [key: string, query: string, dir: string, log_file: string]: nothing -> string {
-    let base_url = $"https://api.unsplash.com/photos/random/?client_id=($key)&orientation=landscape"
-    let url = if ($query | is-empty) { $base_url } else { $"($base_url)&query=($query)" }
+# Choose up to `count` distinct images from the pool, avoiding anything shown
+# in the last half-pool's worth of rotations so a small pool still cycles
+# through everything before repeating. Returns fewer than `count` only when
+# the pool itself is smaller.
+def pick_wallpapers [pool_dir: string, count: int, log_file: string]: nothing -> list<string> {
+    let pool = (
+        ls $pool_dir
+            | where type == file
+            | where {|f| ($f.name | path parse | get extension | str lowercase) in $image_extensions }
+            | get name
+    )
 
-    let res = (http get $url)
-
-    if ("errors" in $res) {
-       print -e "Unsplash reported errors. Aborting."
-       print -e $"Error: ($res | get errors)"
-       exit 1
+    if ($pool | is-empty) {
+        print -e $"No images in ($pool_dir). Download some from unsplash.com into it, or run `random-wallpaper seed`."
+        exit 1
     }
 
-    let filename = $"($dir)/($res | get id).jpg"
+    # Older log records predate the pool and carry only an id; their files
+    # were named "<id>.jpg", so matching on either key covers both.
+    let recent = (
+        open $log_file
+            | last (($pool | length) // 2)
+            | each {|r| [$r.id? $r.file?] }
+            | flatten
+            | compact
+    )
+    let fresh = ($pool | where {|f| (photo_id $f) not-in $recent and ($f | path basename) not-in $recent })
+    let candidates = if ($fresh | length) >= $count { $fresh } else { $pool }
 
-    http get ($res | get urls.full) | save -f $filename
+    $candidates | shuffle | first $count
+}
 
-    let log_record = $res
-        | select id urls.full description alt_description links.html
-        | rename -c {urls.full: download_url}
-        | rename -c {links.html: html_link}
-        | update description { |r| if $r.description == null { $r.alt_description } else { $r.description } }
-        | reject alt_description
+def record_shown [log_file: string, files: list<string>] {
+    let shown_at = (date now | format date "%+")
+    let records = (
+        $files | each {|f|
+            let id = (photo_id $f)
+            {
+                id: $id
+                file: ($f | path basename)
+                html_link: (if $id == null { null } else { $"https://unsplash.com/photos/($id)" })
+                shown_at: $shown_at
+            }
+        }
+    )
 
     open $log_file
-        | append $log_record
+        | append $records
         | to json
         | save -f $log_file
-
-    $filename
 }
 
 def main [
-    --token: string,
-    --token-file: string,
     --desktop: string,
-    --per-display,        # fetch and set a distinct wallpaper for each connected display
-    --output: string,     # fetch and set a wallpaper for this one display only
-    --store-dir: string,  # keep downloads here instead of a throwaway temp dir
-    query?: string
+    --pool-dir: string,   # directory of images to rotate through
+    --per-display,        # set a distinct wallpaper on each connected display
+    --output: string,     # set a wallpaper on this one display only
 ] {
-    let key = if $token_file != null {
-      open $token_file
-    } else if $token != null {
-      $token
-    } else {
-      $in
+    if $pool_dir == null {
+        print -e "--pool-dir is required."
+        exit 1
     }
 
-    if ($key | is-empty) {
-      print -e "No token value passed in."
-      exit 1
+    let log_file = ($log_file_path | path expand)
+
+    if not ($log_file | path exists) {
+        mkdir ($log_file | path dirname)
+        "[]" | save -f $log_file
     }
 
-    let log_file = $log_file_path | path expand
-    let log_file_exists = $log_file | path exists
-
-    if not $log_file_exists {
-      mkdir ($log_file | path dirname)
-      "[]" | save -f $log_file
-    }
-
-    let dir = if $store_dir == null {
-        mktemp -d
-    } else {
-        let expanded = ($store_dir | path expand)
-        mkdir $expanded
-        $expanded
-    }
-    let q = if $query == null { "" } else { $query }
+    let pool = ($pool_dir | path expand)
+    mkdir $pool
 
     if $desktop == "noctalia" {
         wait_for_noctalia
     }
 
     if $output != null {
-        let filename = (fetch_wallpaper $key $q $dir $log_file)
-        set_output $desktop $output $filename
+        let files = (pick_wallpapers $pool 1 $log_file)
+        set_output $desktop $output $files.0
+        record_shown $log_file $files
     } else if not $per_display {
-        let filename = (fetch_wallpaper $key $q $dir $log_file)
-        set_single $desktop $filename
+        let files = (pick_wallpapers $pool 1 $log_file)
+        set_single $desktop $files.0
+        record_shown $log_file $files
     } else {
         let outputs = (get_outputs $desktop)
 
         if ($outputs | is-empty) {
             print -e $"Could not enumerate outputs for desktop '($desktop)'; falling back to single wallpaper."
-            let filename = (fetch_wallpaper $key $q $dir $log_file)
-            set_single $desktop $filename
-        } else if $desktop == "xserver" {
-            # feh assigns positional images to monitors in order, so we
-            # collect all files first and pass them in one invocation.
-            let files = $outputs | each {|_| fetch_wallpaper $key $q $dir $log_file }
-            ^feh --bg-fill ...$files
+            let files = (pick_wallpapers $pool 1 $log_file)
+            set_single $desktop $files.0
+            record_shown $log_file $files
         } else {
-            for $o in $outputs {
-                let filename = (fetch_wallpaper $key $q $dir $log_file)
-                set_output $desktop $o $filename
+            let picked = (pick_wallpapers $pool ($outputs | length) $log_file)
+            # Only a pool smaller than the display count runs out; reuse
+            # images rather than leave a display unchanged.
+            let files = ($outputs | enumerate | each {|o| $picked | get ($o.index mod ($picked | length)) })
+
+            if $desktop == "xserver" {
+                # feh assigns positional images to monitors in order.
+                ^feh --bg-fill ...$files
+            } else {
+                for pair in ($outputs | zip $files) {
+                    set_output $desktop $pair.0 $pair.1
+                }
             }
+
+            record_shown $log_file $files
         }
     }
+}
 
-    if $desktop == "noctalia" and $store_dir != null {
-        prune_store $dir (get_outputs $desktop)
+# GET against the Unsplash API. Returns null once the hourly quota is spent,
+# so a seed can stop cleanly and resume on a later run.
+def unsplash_get [url: string, headers: list<string>]: nothing -> any {
+    let res = (http get --full --allow-errors --headers $headers $url)
+
+    if $res.status == 403 and (($res.body | to text) =~ "Rate Limit") {
+        return null
+    }
+
+    if $res.status != 200 {
+        error make {msg: $"Unsplash returned HTTP ($res.status) for ($url)"}
+    }
+
+    $res.body
+}
+
+# Download the photos an Unsplash user has liked into the pool, newest first.
+# Run by hand: Unsplash's API guidelines rule out automated wallpaper apps, so
+# the rotation itself never touches the API. Photos already in the pool are
+# skipped, so re-running resumes a seed cut short by the hourly quota and
+# picks up new likes.
+def "main seed" [
+    username: string,       # Unsplash handle whose likes to download
+    --pool-dir: string,     # directory to download into
+    --token-file: string,   # file holding the Unsplash access key
+    --limit: int,           # only the N most recent likes
+    --include-portrait,     # also keep photos taller than they are wide
+] {
+    if $pool_dir == null or $token_file == null {
+        print -e "--pool-dir and --token-file are required."
+        exit 1
+    }
+
+    let headers = [Authorization $"Client-ID (open $token_file | str trim)" Accept-Version v1]
+    let pool = ($pool_dir | path expand)
+    mkdir $pool
+
+    let wanted = if $limit == null { 1_000_000 } else { $limit }
+    let likes = (
+        generate {|page|
+            let batch = (unsplash_get $"https://api.unsplash.com/users/($username)/likes?per_page=30&page=($page)" $headers)
+            if $batch == null {
+                print -e "Unsplash's hourly quota ran out while listing likes; the list is partial."
+                {}
+            } else if ($batch | length) < 30 or ($page * 30) >= $wanted {
+                {out: $batch}
+            } else {
+                {out: $batch, next: ($page + 1)}
+            }
+        } 1
+            | flatten
+            | first $wanted
+    )
+
+    let kept = if $include_portrait { $likes } else { $likes | where {|p| $p.width >= $p.height } }
+    let present = (ls $pool | get name | each {|f| photo_id $f } | compact)
+    let todo = ($kept | where id not-in $present)
+
+    print -e $"($likes | length) likes: ($likes | length | $in - ($kept | length)) portrait skipped, ($kept | length | $in - ($todo | length)) already in the pool, ($todo | length) to download."
+
+    for photo in ($todo | enumerate) {
+        # The API guidelines require hitting download_location for every
+        # download. It counts against the hourly quota; the image fetch from
+        # images.unsplash.com does not.
+        if (unsplash_get $photo.item.links.download_location $headers) == null {
+            print -e $"Unsplash's hourly quota is spent after ($photo.index) downloads. Run the same command again in an hour to continue."
+            return
+        }
+
+        http get $photo.item.urls.full | save -f $"($pool)/($photo.item.id).jpg"
+        print -e $"[($photo.index + 1)/($todo | length)] ($photo.item.id) by ($photo.item.user.name)"
     }
 }

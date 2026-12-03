@@ -24,34 +24,25 @@ in
     # Options shared between the linux (systemd) and darwin (launchd)
     # random-wallpaper modules. `interval` lives on each module because the
     # platforms accept different shapes (systemd timespan string vs. seconds).
-    wallpaperCommonOptions = {
+    wallpaperCommonOptions = home: {
       enable = mkEnableOption "random wallpaper service";
 
-      query = mkOption {
+      poolDir = mkOption {
         type = types.str;
-        description = "Optional query to pass to random wallpaper endpoint.";
-        default = "";
+        default = "${home}/.local/share/random-wallpaper/pool";
+        description = ''
+          Directory of images the service rotates through. Fill it from
+          unsplash.com by hand, or with `random-wallpaper seed`.
+        '';
       };
 
       perDisplay = mkOption {
         type = types.bool;
         default = false;
         description = ''
-          When enabled, fetch a separate wallpaper for each connected display.
+          When enabled, show a separate wallpaper on each connected display.
           Otherwise the same wallpaper is shown on every display.
         '';
       };
-
-      token = mkOption {
-        description = "API token for wallpaper API. A string is passed inline; a path is read at runtime.";
-        type = types.either types.str types.path;
-      };
     };
-
-    # Decide between `--token` and `--token-file` based on whether the value
-    # looks like a path. Used by both wallpaper modules.
-    wallpaperTokenArgs = token:
-      if builtins.isPath token || lib.hasPrefix "/" (toString token)
-      then ["--token-file" (toString token)]
-      else ["--token" token];
   }

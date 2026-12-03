@@ -356,7 +356,6 @@
           enable = true;
           baseDir = "/data/apps/navidrome";
           musicDir = "/data/music";
-          lastfm.enable = true;
         };
 
         paperless = {

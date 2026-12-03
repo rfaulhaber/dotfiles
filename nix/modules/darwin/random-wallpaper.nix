@@ -6,9 +6,12 @@
 }: let
   inherit (lib) mkIf mkOption types optional;
   cfg = config.modules.darwin.random-wallpaper;
+  scriptPath =
+    builtins.readFile "${config.dotfiles.binDir}/random-wallpaper.nu"
+    |> lib.my.writeNushellScriptBin pkgs "random-wallpaper";
 in {
   options.modules.darwin.random-wallpaper =
-    lib.my.wallpaperCommonOptions
+    lib.my.wallpaperCommonOptions config.user.home
     // {
       interval = mkOption {
         type = types.int;
@@ -18,11 +21,10 @@ in {
     };
 
   config = mkIf cfg.enable {
+    # On PATH for `random-wallpaper seed`, which is run by hand.
+    user.packages = [scriptPath];
+
     launchd.user.agents.random-wallpaper = let
-      scriptPath =
-        builtins.readFile "${config.dotfiles.binDir}/random-wallpaper.nu"
-        |> lib.my.writeNushellScriptBin pkgs "random-wallpaper";
-      queryArgs = optional (cfg.query != "") cfg.query;
       perDisplayArgs = optional cfg.perDisplay "--per-display";
     in {
       serviceConfig = {
@@ -32,19 +34,12 @@ in {
             "${scriptPath}/bin/random-wallpaper"
             "--desktop"
             "darwin"
+            "--pool-dir"
+            cfg.poolDir
           ]
-          ++ perDisplayArgs
-          ++ lib.my.wallpaperTokenArgs cfg.token
-          ++ queryArgs;
+          ++ perDisplayArgs;
         StartInterval = cfg.interval;
         RunAtLoad = true;
-        # The token is a sops-nix secret under /run/secrets, decrypted at boot by
-        # the system-domain org.nixos.sops-install-secrets daemon. A user agent
-        # can't order itself after a system-domain job, so the RunAtLoad run can
-        # win the race and fail with the secret still absent. Since that failure
-        # exits non-zero, KeepAlive relaunches (throttled) until the secret lands,
-        # then leaves the job alone on success; StartInterval drives the cadence.
-        KeepAlive = {SuccessfulExit = false;};
         StandardOutPath = "/tmp/random-wallpaper.log";
         StandardErrorPath = "/tmp/random-wallpaper.err";
       };

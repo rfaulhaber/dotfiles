@@ -102,10 +102,13 @@ in {
     virtualisation.oci-containers.containers.navidrome = {
       image = imageLib.renderImage cfg.image;
       inherit (cfg) dependsOn;
+      # Navidrome enables its Last.fm agent by default, keys or not.
       environment =
-        {
-          ND_LASTFM_SCROBBLEFIRSTARTISTONLY = "true";
-        }
+        (
+          if cfg.lastfm.enable
+          then {ND_LASTFM_SCROBBLEFIRSTARTISTONLY = "true";}
+          else {ND_LASTFM_ENABLED = "false";}
+        )
         // cfg.extraEnv;
       environmentFiles = optional cfg.lastfm.enable config.sops.templates."navidrome-env".path;
       volumes = [

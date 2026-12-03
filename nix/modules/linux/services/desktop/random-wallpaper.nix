@@ -26,11 +26,7 @@
   scriptPath =
     builtins.readFile "${config.dotfiles.binDir}/random-wallpaper.nu"
     |> lib.my.writeNushellScriptBin pkgs "random-wallpaper";
-  baseFlags =
-    ["--desktop" desktop]
-    ++ optionals useNoctalia ["--store-dir" cfg.storeDir]
-    ++ lib.my.wallpaperTokenArgs cfg.token;
-  queryArgs = optional (cfg.query != "") cfg.query;
+  baseFlags = ["--desktop" desktop "--pool-dir" cfg.poolDir];
 
   mkUnit = extraFlags: {
     inherit description;
@@ -51,7 +47,7 @@
       ++ optional useNoctalia "noctalia.service";
     serviceConfig = {
       Type = "oneshot";
-      ExecStart = "${scriptPath}/bin/random-wallpaper ${escapeShellArgs (baseFlags ++ extraFlags ++ queryArgs)}";
+      ExecStart = "${scriptPath}/bin/random-wallpaper ${escapeShellArgs (baseFlags ++ extraFlags)}";
       IOSchedulingClass = "idle";
     };
     environment = optionalAttrs isWayland {
@@ -60,22 +56,12 @@
   };
 in {
   options.modules.desktop.random-wallpaper =
-    lib.my.wallpaperCommonOptions
+    lib.my.wallpaperCommonOptions config.user.home
     // {
       interval = mkOption {
         type = types.str;
         description = "Interval used for systemd unit (systemd timespan, e.g. \"30m\").";
         default = "30m";
-      };
-
-      storeDir = mkOption {
-        type = types.str;
-        default = "${config.user.home}/.local/share/random-wallpaper/wallpapers";
-        description = ''
-          Where downloads are kept when noctalia renders the wallpaper. noctalia
-          re-opens its persisted paths at startup, so unlike the temp dir the
-          other backends use this has to survive a reboot. Pruned by the script.
-        '';
       };
     };
 
@@ -86,6 +72,9 @@ in {
         message = "random-wallpaper enumerates outputs through niri when noctalia renders the wallpaper";
       }
     ];
+
+    # On PATH for `random-wallpaper seed`, which is run by hand.
+    user.packages = [scriptPath];
 
     systemd.user.services =
       {

@@ -310,7 +310,6 @@
       random-wallpaper = {
         enable = true;
         perDisplay = true;
-        token = config.sops.secrets.unsplash.path;
       };
       monitors = ["DP-2" "DP-3"];
       # US symbols everywhere; AltGr adds á é í ó ú ü ñ ¿ ¡.

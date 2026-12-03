@@ -6,7 +6,7 @@ version     = "1.0.0"
 plugin_api  = 24
 author      = "ryan"
 icon        = "shuffle"
-description = "Fetch a fresh Unsplash wallpaper for the focused monitor; right-click for every monitor."
+description = "Pick a new wallpaper from the pool for the focused monitor; right-click for every monitor."
 
 [[shortcut]]
 id    = "pick"
