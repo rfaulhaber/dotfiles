@@ -35,7 +35,6 @@
       };
       sops = {
         enable = true;
-        keyFile = null;
         secrets = {
           "forgejo-runner/token" = {};
           "github-runner/token" = {};

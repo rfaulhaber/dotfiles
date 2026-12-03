@@ -27,7 +27,6 @@ in {
       };
       sops = {
         enable = true;
-        keyFile = null;
         secrets = {
           "netbird-client/setup-key" = {};
         };

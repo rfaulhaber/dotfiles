@@ -35,7 +35,6 @@ in {
       };
       sops = {
         enable = true;
-        keyFile = null;
         secrets = {
           pihole-web-password = {};
           "netbird/setup-key" = {};

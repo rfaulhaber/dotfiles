@@ -36,7 +36,6 @@
       };
       sops = {
         enable = true;
-        keyFile = null;
         secrets = {
           nix-cache = {};
           "netbird/setup-key" = {};
