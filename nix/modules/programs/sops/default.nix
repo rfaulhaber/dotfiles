@@ -79,6 +79,9 @@ in {
         // lib.optionalAttrs (cfg.keyFile != null) {
           inherit (cfg) keyFile;
         };
+      # No secret is PGP-encrypted. Left at its default, sops-nix imports every
+      # RSA SSH host key into a GPG keyring at each activation.
+      gnupg.sshKeyPaths = [];
     };
 
     # sops looks for the user identity in ~/.config/sops/age/keys.txt on Linux
