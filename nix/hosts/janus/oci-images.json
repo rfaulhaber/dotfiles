@@ -56,5 +56,11 @@
       "version": "latest",
       "digest": "sha256:65b74942f7e7ed5c60fde4ac15fc4ba715904c398c8b16dd451f4907d90347d4"
     }
+  },
+  "ntfy": {
+    "image": {
+      "version": "v2.38.3",
+      "digest": "sha256:874299b207a9815e7a0cf551b3a094241db7604fa2d274bbd86f569154b6ea51"
+    }
   }
 }

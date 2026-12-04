@@ -444,6 +444,34 @@
           enable = true;
           baseDir = "/data/apps/prometheus";
           openFirewall = true;
+          alertmanagers = ["alertmanager:9093"];
+          # Only `critical` reaches the phone (see the alertmanager routes);
+          # anything milder belongs in Grafana.
+          ruleGroups = [
+            {
+              name = "meta";
+              rules = [
+                {
+                  alert = "Watchdog";
+                  expr = "vector(1)";
+                  labels.severity = "none";
+                  annotations.summary = "Always firing; its absence at healthchecks.io means the alert pipeline is down.";
+                }
+              ];
+            }
+            {
+              name = "fleet";
+              rules = [
+                {
+                  alert = "HostDown";
+                  expr = ''up{job="node"} == 0'';
+                  for = "5m";
+                  labels.severity = "critical";
+                  annotations.summary = "{{ $labels.host }} has not answered a scrape for 5 minutes";
+                }
+              ];
+            }
+          ];
           extraScrapeConfigs = [
             {
               job_name = "node";
@@ -515,6 +543,95 @@
               ];
             }
           ];
+        };
+
+        alertmanager = {
+          enable = true;
+          baseDir = "/data/apps/alertmanager";
+          secrets = [
+            "alertmanager/ntfy-token"
+            "alertmanager/smtp-password"
+            "alertmanager/healthchecks-url"
+          ];
+          settings = let
+            ph = config.sops.placeholder;
+            # ntfy's built-in alertmanager template sets title and body but
+            # not priority, so the priority rides on the URL.
+            ntfy = {
+              url = "https://ntfy.3679.space/alerts?template=alertmanager&priority=5&tags=rotating_light";
+              send_resolved = true;
+              http_config.authorization.credentials = ph."alertmanager/ntfy-token";
+            };
+          in {
+            global = {
+              smtp_smarthost = "smtp.fastmail.com:587";
+              smtp_require_tls = true;
+              smtp_from = "Alertmanager <no-reply@3679.space>";
+              smtp_auth_username = "ryf@sent.as";
+              smtp_auth_password = ph."alertmanager/smtp-password";
+            };
+            route = {
+              # Anything not matched below (warnings) stays in the UI only.
+              receiver = "null";
+              # Kept narrow: ntfy titles a notification after the first
+              # alert in a group and rejects bodies over 4 KiB.
+              group_by = ["alertname" "host"];
+              group_wait = "30s";
+              group_interval = "5m";
+              repeat_interval = "4h";
+              routes = [
+                {
+                  # Dead-man's switch: healthchecks.io alerts when these
+                  # pings stop, which covers atlas, its WAN and Alertmanager
+                  # itself going dark. A ping lands every ~5m; the check's
+                  # period and grace on healthchecks.io must exceed that.
+                  matchers = ["alertname = Watchdog"];
+                  receiver = "healthchecks";
+                  group_wait = "0s";
+                  group_interval = "1m";
+                  repeat_interval = "5m";
+                }
+                {
+                  # ntfy runs on janus, so a janus outage can't announce
+                  # itself there; email is the path that survives it.
+                  matchers = ["severity = critical" "host = janus"];
+                  receiver = "janus";
+                }
+                {
+                  matchers = ["severity = critical"];
+                  receiver = "ntfy";
+                }
+              ];
+            };
+            receivers = [
+              {name = "null";}
+              {
+                name = "ntfy";
+                webhook_configs = [ntfy];
+              }
+              {
+                name = "janus";
+                webhook_configs = [ntfy];
+                email_configs = [
+                  {
+                    to = "ryf@sent.as";
+                    send_resolved = true;
+                  }
+                ];
+              }
+              {
+                name = "healthchecks";
+                webhook_configs = [
+                  {
+                    url = ph."alertmanager/healthchecks-url";
+                    # If Prometheus dies the Watchdog resolves, and a
+                    # resolved POST would count as a healthy ping.
+                    send_resolved = false;
+                  }
+                ];
+              }
+            ];
+          };
         };
 
         loki = {

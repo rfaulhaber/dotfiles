@@ -71,6 +71,29 @@ in {
           networks = ["pangolin"];
         };
 
+        # Alert push channel. It lives here, off the home network, so a home
+        # outage can't silence it. Reached as https://ntfy.3679.space through
+        # a Pangolin resource targeting http://ntfy:8080 with Pangolin auth
+        # off: the phone app can't do SSO, and ntfy denies anonymous access.
+        ntfy = {
+          enable = true;
+          baseUrl = "https://ntfy.3679.space";
+          baseDir = "/docker/config/ntfy";
+          networks = ["pangolin"];
+          users = {
+            alertmanager = {
+              access.alerts = "wo";
+              token = true;
+            };
+            healthchecks = {
+              access.alerts = "wo";
+              token = true;
+            };
+            # The Android app logs in with a password, not a token.
+            ryan.access.alerts = "ro";
+          };
+        };
+
         crowdsec = {
           enable = true;
           baseDir = "/docker/config/crowdsec";
