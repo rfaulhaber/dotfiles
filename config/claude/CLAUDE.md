@@ -64,6 +64,7 @@ For ad-hoc calls that don't fit one of those, still set `model` deliberately: `h
 
 - **Never poll with `sleep`.** The harness blocks foreground sleeps. Run the long command with `run_in_background` and wait for its completion notification, or use the Monitor tool with an until-condition.
 - **Working documents stay untracked.** Plans, TODO lists, audits and review notes you write for me are not committed unless I say so or the project already tracks that kind of document (a committed specs directory, say). Exclude them through `.git/info/exclude`, which stays local, rather than `.gitignore`, and never stage them.
+- **Worktrees go beside the repository, never under `.claude/worktrees/`.** Create one with `git worktree add ../<repo>-<branch> -b <branch>` (e.g. `~/Projects/dotfiles-observability-alerting` for `~/Projects/dotfiles`), then switch the session into it with EnterWorktree's `path` parameter. Never call EnterWorktree with `name`: that creates the worktree under `.claude/worktrees/`, where I'd have to dig to use or edit it.
 - **Release notes** cover the commits since the last release tag and only what users of the project would notice: no dependabot bumps, CI or internal refactors. Keep them brief, and write each paragraph or bullet as one unwrapped line so it pastes cleanly into a GitHub release. When I ask for a file, write them to one and let me review before anything is published with `gh`.
 
 # Code Comments
