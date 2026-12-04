@@ -174,6 +174,7 @@ with lib; let
   };
 in {
   imports = [
+    ./alertmanager.nix
     ./bazarr.nix
     ./caddy.nix
     ./calibre-web-auto.nix
@@ -198,6 +199,7 @@ in {
     ./navidrome.nix
     ./netbird.nix
     ./newt.nix
+    ./ntfy.nix
     ./nzbget.nix
     ./open-webui.nix
     ./pangolin.nix

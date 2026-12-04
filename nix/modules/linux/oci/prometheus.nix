@@ -96,6 +96,39 @@ in {
       '';
     };
 
+    ruleGroups = mkOption {
+      description = ''
+        Alerting and recording rule groups, each matching Prometheus'
+        rule_group schema. Rendered to a rule file mounted into the
+        container; left out of the config entirely when empty.
+      '';
+      type = types.listOf types.attrs;
+      default = [];
+      example = literalExpression ''
+        [
+          {
+            name = "fleet";
+            rules = [{
+              alert = "HostDown";
+              expr = "up{job=\"node\"} == 0";
+              for = "5m";
+              labels.severity = "critical";
+              annotations.summary = "{{ $labels.host }} is unreachable";
+            }];
+          }
+        ]
+      '';
+    };
+
+    alertmanagers = mkOption {
+      description = ''
+        Alertmanager targets (host:port) that firing alerts are sent to.
+        A container alias on a shared network works, e.g. "alertmanager:9093".
+      '';
+      type = types.listOf types.str;
+      default = [];
+    };
+
     user = {
       uid = mkOption {
         description = "UID inside the container. Default 65534 (nobody) matches the upstream prom/prometheus image.";
@@ -122,20 +155,30 @@ in {
   };
 
   config = mkIf cfg.enable (let
-    promConfig = {
-      global = {
-        scrape_interval = cfg.scrapeInterval;
-        external_labels = cfg.externalLabels;
+    rulesPath = "/etc/prometheus/rules.yml";
+    hasRules = cfg.ruleGroups != [];
+    # No secrets in rules, so a store path suffices. JSON is valid YAML.
+    rulesFile = pkgs.writeText "prometheus-rules.yml" (builtins.toJSON {groups = cfg.ruleGroups;});
+
+    promConfig =
+      {
+        global = {
+          scrape_interval = cfg.scrapeInterval;
+          external_labels = cfg.externalLabels;
+        };
+        scrape_configs =
+          [
+            {
+              job_name = "prometheus";
+              static_configs = [{targets = ["localhost:9090"];}];
+            }
+          ]
+          ++ cfg.extraScrapeConfigs;
+      }
+      // optionalAttrs hasRules {rule_files = [rulesPath];}
+      // optionalAttrs (cfg.alertmanagers != []) {
+        alerting.alertmanagers = [{static_configs = [{targets = cfg.alertmanagers;}];}];
       };
-      scrape_configs =
-        [
-          {
-            job_name = "prometheus";
-            static_configs = [{targets = ["localhost:9090"];}];
-          }
-        ]
-        ++ cfg.extraScrapeConfigs;
-    };
   in {
     modules.linux.oci._managedPaths.${cfg.baseDir}.properties = cfg.configProperties;
 
@@ -152,10 +195,12 @@ in {
       image = imageLib.renderImage cfg.image;
       inherit (cfg) dependsOn;
       environment = {"TZ" = cfg.timezone;};
-      volumes = [
-        "${cfg.baseDir}:/prometheus"
-        "${config.sops.templates."prometheus-config".path}:/etc/prometheus/prometheus.yml:ro"
-      ];
+      volumes =
+        [
+          "${cfg.baseDir}:/prometheus"
+          "${config.sops.templates."prometheus-config".path}:/etc/prometheus/prometheus.yml:ro"
+        ]
+        ++ optional hasRules "${rulesFile}:${rulesPath}:ro";
       cmd = [
         "--config.file=/etc/prometheus/prometheus.yml"
         "--storage.tsdb.path=/prometheus"
