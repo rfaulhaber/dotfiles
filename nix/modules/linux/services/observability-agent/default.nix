@@ -6,6 +6,13 @@
 }:
 with lib; let
   cfg = config.modules.services.observability-agent;
+  exporters = config.services.prometheus.exporters;
+
+  # Every exporter this module runs, for the scoped firewall allow.
+  exporterPorts =
+    [cfg.prometheus.port]
+    ++ optional cfg.prometheus.smartctl.enable exporters.smartctl.port
+    ++ optional cfg.prometheus.zfs.enable exporters.zfs.port;
 
   # Build the full labels attrset (statics + user extras) so we can
   # render them as a single block — avoids trailing-comma footguns
@@ -124,7 +131,7 @@ in {
 
       openFirewall = mkOption {
         description = ''
-          Open the node_exporter port in the host firewall so Prometheus
+          Open the exporter ports in the host firewall so Prometheus
           on atlas can scrape over the LAN. The allow is scoped to
           `interface`, which must be set alongside this. Leave false if
           you'd rather gate access via WireGuard / netbird interface
@@ -156,6 +163,18 @@ in {
         type = types.listOf types.str;
         default = [];
       };
+
+      smartctl.enable = mkEnableOption "smartctl_exporter, for disk health (SMART) metrics";
+
+      zfs.enable = mkOption {
+        description = ''
+          Run zfs_exporter for pool size and allocation, which node_exporter
+          lacks (it reports pool state only).
+        '';
+        type = types.bool;
+        default = config.boot.zfs.enabled;
+        defaultText = literalExpression "config.boot.zfs.enabled";
+      };
     };
   };
 
@@ -166,12 +185,23 @@ in {
         inherit (cfg.prometheus) port enabledCollectors disabledCollectors;
       };
 
+      # Scans for disks itself and rescans every 10 minutes, so drives added
+      # to a pool are picked up without a config change.
+      services.prometheus.exporters.smartctl.enable = cfg.prometheus.smartctl.enable;
+
+      services.prometheus.exporters.zfs = mkIf cfg.prometheus.zfs.enable {
+        enable = true;
+        # Pool metrics only: per-dataset series run to hundreds on a host
+        # with many datasets and nothing alerts on them.
+        extraFlags = ["--no-collector.dataset-filesystem" "--no-collector.dataset-volume"];
+      };
+
       # Deliberately NOT forwarding openFirewall upstream: the exporter
       # module's rule is unscoped (all interfaces, both address families),
       # which leaks the port out WAN-facing NICs. Scope to the declared
       # interface like the repo's other serving modules.
       networking.firewall.interfaces = mkIf (cfg.prometheus.openFirewall && cfg.prometheus.interface != null) {
-        ${cfg.prometheus.interface}.allowedTCPPorts = [cfg.prometheus.port];
+        ${cfg.prometheus.interface}.allowedTCPPorts = exporterPorts;
       };
 
       assertions = [
