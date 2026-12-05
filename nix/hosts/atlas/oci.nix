@@ -580,6 +580,15 @@
                   labels.severity = "critical";
                   annotations.summary = "NVMe {{ $labels.device }} on {{ $labels.host }} reports media errors or a critical warning";
                 }
+                {
+                  alert = "SataLinkErrors";
+                  # CRC errors are corrupted transfers on the cable or
+                  # connector, not the media; reseating the cable is the
+                  # first fix.
+                  expr = ''delta(smartctl_device_attribute{attribute_name="UDMA_CRC_Error_Count", attribute_value_type="raw"}[6h]) > 0'';
+                  labels.severity = "critical";
+                  annotations.summary = "{{ $labels.device }} on {{ $labels.host }} logged new SATA link CRC errors in the last 6 hours";
+                }
               ];
             }
             {
@@ -588,7 +597,7 @@
                 {
                   alert = "ExporterDown";
                   # These exporters' alerts can't fire while they are down.
-                  expr = ''up{job=~"smartctl|zfs|dns-.+"} == 0'';
+                  expr = ''up{job=~"smartctl|zfs|dns-.+|loki"} == 0'';
                   for = "30m";
                   labels.severity = "critical";
                   annotations.summary = "The {{ $labels.job }} scrape of {{ $labels.instance }} has failed for 30 minutes, so its alerts are blind";
@@ -723,6 +732,23 @@
               ];
             }) ["local" "upstream"]
             ++ [
+              {
+                job_name = "loki";
+                # Its log-based alerts stop with it, so ExporterDown watches
+                # this scrape.
+                static_configs = [
+                  {
+                    targets = ["loki:3100"];
+                    labels.host = "atlas";
+                  }
+                ];
+                relabel_configs = [
+                  {
+                    source_labels = ["host"];
+                    target_label = "instance";
+                  }
+                ];
+              }
               {
                 job_name = "podman-exporter";
                 static_configs = [
@@ -859,6 +885,68 @@
           enable = true;
           baseDir = "/data/apps/loki";
           openFirewall = true;
+          alertmanagerUrl = "http://alertmanager:9093";
+          ruleGroups = let
+            # Kernel and ZED lines carry no unit; everything else does,
+            # including Loki's own query log, which would otherwise echo
+            # these patterns back whenever someone searches for them.
+            kernel = ''{job="systemd-journal", unit=""}'';
+            # An hour's window keeps a burst firing long enough to notice,
+            # so "resolved" means an hour without new lines.
+            lastHour = pattern: ''sum by (host) (count_over_time(${kernel} |~ `${pattern}` [1h])) > 0'';
+            hosts = ["atlas" "vulcan" "pallas" "hecate" "prometheus" "janus"];
+          in [
+            {
+              name = "kernel";
+              rules = [
+                {
+                  alert = "DiskIoErrors";
+                  # Kernel block-layer and ZFS zio failures, plus ZED's
+                  # checksum and unrecoverable-data events, which the
+                  # kernel never logs.
+                  expr = lastHour "I/O error, dev |zio pool=|class=(io|checksum|data) ";
+                  labels.severity = "critical";
+                  annotations.summary = "{{ $labels.host }} logged disk I/O or ZFS checksum errors in the last hour";
+                }
+                {
+                  alert = "StorageCommandTimeouts";
+                  # How atlas's HBA misbehaves before it drops the pool.
+                  # Hot-plugging a drive logs resets and device_block but
+                  # none of these.
+                  expr = lastHour "attempting task abort|rejecting I/O to offline|Device offlined|fault_state|IOC reset|Host reset|class=delay ";
+                  labels.severity = "critical";
+                  annotations.summary = "Disk commands on {{ $labels.host }} stalled and were aborted or reset in the last hour";
+                }
+                {
+                  alert = "HbaMassDisconnect";
+                  # The 2026-05-30 failure blocked all 20 drives at once;
+                  # a hot-plug blocks one at a time.
+                  expr = ''count by (host) (sum by (host, target) (count_over_time(${kernel} |= "device_block" | regexp `^sd (?P<target>[0-9:]+): device_block` [2m]))) >= 5'';
+                  labels.severity = "critical";
+                  annotations.summary = "{{ $value }} drives on {{ $labels.host }} dropped off the HBA within 2 minutes";
+                }
+                {
+                  alert = "OomKill";
+                  expr = lastHour "(?i)out of memory: killed process";
+                  labels.severity = "critical";
+                  annotations.summary = "The kernel killed a process on {{ $labels.host }} for lack of memory in the last hour";
+                }
+              ];
+            }
+            {
+              name = "logs";
+              rules = [
+                {
+                  alert = "LogsMissing";
+                  # The kernel rules can't see a host whose agent has
+                  # stopped delivering.
+                  expr = lib.concatMapStringsSep " or " (host: ''absent_over_time({job="systemd-journal", host="${host}"}[30m])'') hosts;
+                  labels.severity = "critical";
+                  annotations.summary = "No logs from {{ $labels.host }} have reached Loki for 30 minutes";
+                }
+              ];
+            }
+          ];
         };
 
         podman-exporter = {
