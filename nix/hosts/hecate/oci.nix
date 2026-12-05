@@ -21,6 +21,8 @@
           dns.hostRecords = [
             "pallas.lan,192.168.0.2"
             "hecate.lan,192.168.0.77"
+            # Reserved on pallas's DHCP server, which hecate doesn't run.
+            "atlas.lan,192.168.0.3"
           ];
           # Caddy runs on pallas, so this points off-host; must match
           # pallas's list for failover.

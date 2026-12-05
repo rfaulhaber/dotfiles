@@ -121,6 +121,18 @@ in {
         type = types.bool;
         default = true;
       };
+      hosts = mkOption {
+        description = ''
+          Static leases as "<mac>,<ip>,<hostname>" (dnsmasq dhcp-host
+          syntax). Set from here they override, and lock, the list in the
+          web UI. The lease-derived name exists only on the DHCP server, so
+          give each one a matching dns.hostRecords entry on every Pi-hole
+          to keep it resolving across failover.
+        '';
+        type = types.listOf types.str;
+        default = [];
+        example = ["0C:C4:7A:0A:93:49,192.168.0.3,atlas"];
+      };
       dnsServer = mkOption {
         description = "DNS server IP advertised to DHCP clients. Defaults to pihole's own address when null.";
         type = types.nullOr types.str;
@@ -286,6 +298,10 @@ in {
           "FTLCONF_dhcp_router" = cfg.dhcp.router;
           "FTLCONF_dhcp_ipv6" = boolToString cfg.dhcp.ipv6;
           "FTLCONF_dhcp_rapidCommit" = boolToString cfg.dhcp.rapidCommit;
+        }
+        // optionalAttrs (cfg.dhcp.enable && cfg.dhcp.hosts != []) {
+          # FTL splits array values in env vars on ';'.
+          "FTLCONF_dhcp_hosts" = concatStringsSep ";" cfg.dhcp.hosts;
         }
         // optionalAttrs hasCustomDnsmasqConf {
           "FTLCONF_misc_etc_dnsmasq_d" = "true";
