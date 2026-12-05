@@ -90,11 +90,6 @@
           };
         };
         encryptedDatasets = {
-          filebrowser-files = {
-            dataset = "data/apps/filebrowser/files";
-            keyFile = config.sops.secrets."filebrowser/zfs-key".path;
-            consumers = ["podman-filebrowser.service"];
-          };
           sync = {
             dataset = "data/files/sync";
             keyFile = config.sops.secrets."sync/zfs-key".path;
@@ -234,10 +229,6 @@
   services.avahi.settings.server.allow-interfaces = ["eno2"];
 
   sops.secrets = {
-    "filebrowser/zfs-key" = {
-      format = "binary";
-      sopsFile = ./secrets/filebrowser-zfs-key;
-    };
     "sync/zfs-key" = {
       format = "binary";
       sopsFile = ./secrets/sync-zfs-key;
