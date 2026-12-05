@@ -895,6 +895,7 @@
             enable = true;
             issuer = "https://auth.3679.space";
           };
+          anthropic.enable = true;
           onboardingState = "closed";
           localLogin.enabled = false;
           dbEncryption = {

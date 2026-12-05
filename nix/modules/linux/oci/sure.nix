@@ -171,6 +171,24 @@ in {
       };
     };
 
+    anthropic = {
+      enable = mkEnableOption ''
+        Anthropic as Sure's LLM provider (chat assistant, auto-categorization,
+        document extraction). When true the module requires a sops secret at
+        "sure/anthropic-api-key"
+      '';
+
+      model = mkOption {
+        description = ''
+          Model ID passed as ANTHROPIC_MODEL. Null leaves the choice to Sure's
+          built-in default.
+        '';
+        type = types.nullOr types.str;
+        default = null;
+        example = "claude-sonnet-5-5";
+      };
+    };
+
     postgres = {
       image = imageLib.mkImageOptions {
         # Sure's compose pins postgres:16 — keeping the major lets pg_dumpall
@@ -314,6 +332,11 @@ in {
       keylocation = "file://${dbKeyPath}";
       canmount = "noauto";
     };
+    # Env files shared by the web + worker containers.
+    appSopsTemplates =
+      ["sure-db-env" "sure-app-env"]
+      ++ optional cfg.oidc.enable "sure-oidc-env"
+      ++ optional cfg.anthropic.enable "sure-anthropic-env";
   in {
     modules.linux.oci._managedPaths = {
       "${cfg.baseDir}".properties.mountpoint = "none";
@@ -355,6 +378,9 @@ in {
         "sure/oidc-client-id" = {};
         "sure/oidc-client-secret" = {};
       }
+      // optionalAttrs cfg.anthropic.enable {
+        "sure/anthropic-api-key" = {};
+      }
       // optionalAttrs cfg.storageEncryption.enable {
         # Treated as opaque 32 raw bytes — any text round-trip would corrupt it.
         "sure/storage-zfs-key" = {
@@ -391,6 +417,11 @@ in {
           OIDC_CLIENT_ID=${config.sops.placeholder."sure/oidc-client-id"}
           OIDC_CLIENT_SECRET=${config.sops.placeholder."sure/oidc-client-secret"}
         '';
+      }
+      // optionalAttrs cfg.anthropic.enable {
+        "sure-anthropic-env".content = ''
+          ANTHROPIC_API_KEY=${config.sops.placeholder."sure/anthropic-api-key"}
+        '';
       };
 
     virtualisation.oci-containers.containers = let
@@ -418,14 +449,18 @@ in {
           "OIDC_BUTTON_LABEL" = cfg.oidc.buttonLabel;
           "OIDC_BUTTON_ICON" = cfg.oidc.buttonIcon;
         }
+        # Sure falls back to OpenAI ahead of Anthropic whenever both are
+        # configured, so name the provider rather than rely on OpenAI being
+        # absent.
+        // optionalAttrs cfg.anthropic.enable {
+          "LLM_PROVIDER" = "anthropic";
+        }
+        // optionalAttrs (cfg.anthropic.enable && cfg.anthropic.model != null) {
+          "ANTHROPIC_MODEL" = cfg.anthropic.model;
+        }
         // cfg.extraEnv;
 
-      appEnvFiles =
-        [
-          config.sops.templates."sure-db-env".path
-          config.sops.templates."sure-app-env".path
-        ]
-        ++ optional cfg.oidc.enable config.sops.templates."sure-oidc-env".path;
+      appEnvFiles = map (t: config.sops.templates.${t}.path) appSopsTemplates;
     in {
       "sure_db" = {
         image = imageLib.renderImage cfg.postgres.image;
@@ -535,18 +570,14 @@ in {
         networks = [networkName];
         extraAfter = ["podman-sure_db.service" "podman-sure_redis.service"];
         extraRequires = ["podman-sure_db.service" "podman-sure_redis.service"];
-        sopsTemplates =
-          ["sure-db-env" "sure-app-env"]
-          ++ optional cfg.oidc.enable "sure-oidc-env";
+        sopsTemplates = appSopsTemplates;
       };
 
       "podman-sure_worker" = ociLib.mkServiceConfig {
         networks = [networkName];
         extraAfter = ["podman-sure_db.service" "podman-sure_redis.service"];
         extraRequires = ["podman-sure_db.service" "podman-sure_redis.service"];
-        sopsTemplates =
-          ["sure-db-env" "sure-app-env"]
-          ++ optional cfg.oidc.enable "sure-oidc-env";
+        sopsTemplates = appSopsTemplates;
       };
     };
   });
