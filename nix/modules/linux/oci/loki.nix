@@ -69,6 +69,22 @@ in {
       default = "720h";
     };
 
+    ruleGroups = mkOption {
+      description = ''
+        Loki ruler groups, in Prometheus rule-file form with LogQL
+        expressions. Rendered read-only into the ruler's local storage.
+      '';
+      type = types.listOf types.attrs;
+      default = [];
+    };
+
+    alertmanagerUrl = mkOption {
+      description = "Alertmanager the ruler sends firing alerts to.";
+      type = types.nullOr types.str;
+      default = null;
+      example = "http://alertmanager:9093";
+    };
+
     user = {
       uid = mkOption {
         description = "UID inside the container. Default 10001 matches the upstream grafana/loki image.";
@@ -94,6 +110,11 @@ in {
   };
 
   config = mkIf cfg.enable (let
+    hasRules = cfg.ruleGroups != [];
+    # Local rule storage reads <dir>/<tenant>/*; with auth disabled every
+    # request belongs to the tenant "fake".
+    rulesDir = pkgs.writeTextDir "fake/rules.yml" (builtins.toJSON {groups = cfg.ruleGroups;});
+
     # Single-binary mode with filesystem storage. TSDB index + filesystem
     # object store is the lightest viable Loki config. Schema v13 is the
     # current recommended schema for Loki 3.x.
@@ -108,7 +129,10 @@ in {
         path_prefix = "/loki";
         storage.filesystem = {
           chunks_directory = "/loki/chunks";
-          rules_directory = "/loki/rules";
+          rules_directory =
+            if hasRules
+            then "/etc/loki/rules"
+            else "/loki/rules";
         };
         replication_factor = 1;
         ring.kvstore.store = "inmemory";
@@ -137,6 +161,16 @@ in {
         delete_request_store = "filesystem";
       };
       analytics.reporting_enabled = false;
+      ruler =
+        {
+          # The default scratch path, /rules, isn't writable by the
+          # container user.
+          rule_path = "/loki/ruler-scratch";
+          wal.dir = "/loki/ruler-wal";
+        }
+        // optionalAttrs (cfg.alertmanagerUrl != null) {
+          alertmanager_url = cfg.alertmanagerUrl;
+        };
     };
   in {
     modules.linux.oci._managedPaths.${cfg.baseDir}.properties = cfg.configProperties;
@@ -154,12 +188,14 @@ in {
       image = imageLib.renderImage cfg.image;
       inherit (cfg) dependsOn;
       environment = {"TZ" = cfg.timezone;};
-      volumes = [
-        "${cfg.baseDir}:/loki"
-        # Loki's default CMD is `-config.file=/etc/loki/local-config.yaml`,
-        # so dropping our config there means we don't need to override cmd.
-        "${config.sops.templates."loki-config".path}:/etc/loki/local-config.yaml:ro"
-      ];
+      volumes =
+        [
+          "${cfg.baseDir}:/loki"
+          # Loki's default CMD is `-config.file=/etc/loki/local-config.yaml`,
+          # so dropping our config there means we don't need to override cmd.
+          "${config.sops.templates."loki-config".path}:/etc/loki/local-config.yaml:ro"
+        ]
+        ++ optional hasRules "${rulesDir}:/etc/loki/rules:ro";
       ports = ["${toString cfg.port}:3100"];
       extraOptions =
         [
