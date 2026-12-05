@@ -895,7 +895,10 @@
             enable = true;
             issuer = "https://auth.3679.space";
           };
-          anthropic.enable = true;
+          anthropic = {
+            enable = true;
+            model = "claude-sonnet-5-5";
+          };
           onboardingState = "closed";
           localLogin.enabled = false;
           dbEncryption = {
