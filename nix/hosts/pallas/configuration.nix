@@ -38,6 +38,9 @@ in {
         secrets = {
           pihole-web-password = {};
           "netbird/setup-key" = {};
+          # DNS-01 for the LAN wildcard certificate in oci.nix.
+          "porkbun/api-key" = {};
+          "porkbun/secret-api-key" = {};
         };
       };
     };

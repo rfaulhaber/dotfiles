@@ -9,6 +9,24 @@ with lib; let
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
 
+  acmeCerts = unique (filter (c: c != null) (mapAttrsToList (_: p: p.acmeCert) cfg.reverseProxies));
+  certMount = cert: "/certs/${cert}";
+
+  # Whether a certificate for `names` is valid for `host`. A wildcard covers
+  # exactly one label, so *.example.com matches a.example.com but neither
+  # example.com nor a.b.example.com.
+  certCovers = names: host:
+    any (n:
+      n
+      == host
+      || (hasPrefix "*." n
+        && (let
+          suffix = removePrefix "*" n;
+          label = removeSuffix suffix host;
+        in
+          hasSuffix suffix host && label != "" && !(hasInfix "." label))))
+    names;
+
   # Generate a Caddyfile from configuration
   generateCaddyfile = let
     # Generate a reverse proxy block
@@ -20,6 +38,7 @@ with lib; let
         else proxy.upstream;
       directives =
         optional (proxy.tls == "internal") "tls internal"
+        ++ optional (proxy.acmeCert != null) "tls ${certMount proxy.acmeCert}/fullchain.pem ${certMount proxy.acmeCert}/key.pem"
         ++ (
           if proxy.upstreamTlsInsecure
           then [
@@ -161,6 +180,20 @@ with lib; let
         '';
       };
 
+      acmeCert = mkOption {
+        type = types.nullOr types.str;
+        default = null;
+        example = "lan.example.com";
+        description = ''
+          Name of a `security.acme.certs` entry whose certificate caddy
+          serves for this site instead of issuing its own. The host's
+          ACME client obtains and renews it (typically via DNS-01, which
+          works for names never reachable from the internet), and caddy
+          reloads when it renews. Every name in `hosts` must be covered
+          by the certificate. Requires scheme = "https".
+        '';
+      };
+
       displayName = mkOption {
         type = types.str;
         default = name;
@@ -296,8 +329,23 @@ in {
           assertion = !p.upstreamTlsInsecure || p.upstreamScheme == "https";
           message = "modules.linux.oci.services.caddy.reverseProxies.${name}: upstreamTlsInsecure requires upstreamScheme = \"https\" (verification only applies to a TLS backhaul).";
         }
+        {
+          assertion = p.acmeCert == null || (p.tls == null && p.scheme == "https");
+          message = "modules.linux.oci.services.caddy.reverseProxies.${name}: acmeCert requires scheme = \"https\" and excludes tls.";
+        }
+        {
+          assertion = let
+            acme = config.security.acme.certs.${p.acmeCert};
+          in
+            p.acmeCert == null || all (certCovers ([acme.domain] ++ acme.extraDomainNames)) p.hosts;
+          message = "modules.linux.oci.services.caddy.reverseProxies.${name}: certificate \"${toString p.acmeCert}\" does not cover every name in hosts (${concatStringsSep ", " p.hosts}).";
+        }
       ])
       cfg.reverseProxies);
+
+    security.acme.certs = genAttrs acmeCerts (_: {
+      reloadServices = ["podman-caddy.service"];
+    });
 
     modules.linux.oci._managedPaths.${cfg.baseDir} = {};
 
@@ -326,7 +374,10 @@ in {
           "${cfg.baseDir}/config:/config"
         ]
         ++ optional cfg.index.enable "${indexDir}:/srv/index:ro"
-        ++ optional (cfg.staticDir != null) "${cfg.staticDir}:/srv/static:ro";
+        ++ optional (cfg.staticDir != null) "${cfg.staticDir}:/srv/static:ro"
+        # The whole directory, not the files: renewal replaces them, and a
+        # file bind mount would keep serving the old inode.
+        ++ map (c: "${config.security.acme.certs.${c}.directory}:${certMount c}:ro") acmeCerts;
       extraOptions =
         [
           "--cap-add=NET_ADMIN"
@@ -350,6 +401,10 @@ in {
       # container start); _managedPaths only covers baseDir itself, so its
       # data/config children need creating here.
       serviceConfig.ExecStartPre = ["${pkgs.coreutils}/bin/mkdir -p ${cfg.baseDir}/data ${cfg.baseDir}/config"];
+      # Caddy never rereads certificate files on its own; the ACME units
+      # reload this unit after a renewal. --force because the config is
+      # unchanged, and caddy skips an identical reload otherwise.
+      serviceConfig.ExecReload = "${pkgs.podman}/bin/podman exec caddy caddy reload --config /etc/caddy/Caddyfile --force";
       # Self-heal through transient DNS/registry outages during deploys (e.g.
       # Pi-hole bouncing while caddy pulls a bumped image) rather than hitting
       # the start-limit and staying dead. See mkServiceConfig in default.nix
@@ -361,7 +416,12 @@ in {
         RestartSec = mkOverride 90 10;
       };
       # Depend on pihole if it's enabled (DNS resolution)
-      after = optional config.modules.linux.oci.services.pihole.enable "podman-pihole.service";
+      # acme-<cert> puts a self-signed placeholder in place until the first
+      # real certificate arrives, so caddy always finds files to load.
+      after =
+        optional config.modules.linux.oci.services.pihole.enable "podman-pihole.service"
+        ++ map (c: "acme-${c}.service") acmeCerts;
+      wants = map (c: "acme-${c}.service") acmeCerts;
       requires = optional config.modules.linux.oci.services.pihole.enable "podman-pihole.service";
       partOf = ["${ociLib.rootTargetName}.target"];
       wantedBy = ["${ociLib.rootTargetName}.target"];
