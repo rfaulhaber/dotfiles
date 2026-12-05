@@ -58,6 +58,7 @@
         prometheus = {
           openFirewall = true;
           interface = "lan0";
+          smartctl.enable = true;
         };
         loki.extraLabels.role = "ci";
       };

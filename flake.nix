@@ -174,7 +174,9 @@
           hyperion =
             mkHost ./nix/hosts/hyperion/configuration.nix {
             };
-          atlas = mkHost ./nix/hosts/atlas/configuration.nix {};
+          atlas = mkHost ./nix/hosts/atlas/configuration.nix {
+            overlays = [(import ./nix/overlays/smartctl_exporter_20261205)];
+          };
           janus = mkHost ./nix/hosts/janus/configuration.nix {};
           pallas = mkHost ./nix/hosts/pallas/configuration.nix {
             overlays = [(import ./nix/overlays/flashrom_20260903.nix)];

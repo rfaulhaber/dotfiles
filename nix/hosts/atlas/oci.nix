@@ -469,80 +469,287 @@
                   labels.severity = "critical";
                   annotations.summary = "{{ $labels.host }} has not answered a scrape for 5 minutes";
                 }
-              ];
-            }
-          ];
-          extraScrapeConfigs = [
-            {
-              job_name = "node";
-              static_configs = [
                 {
-                  # atlas self-scrape uses podman's host-gateway DNS to avoid
-                  # a circular dependency through the local pi-hole.
-                  targets = ["host.containers.internal:9100"];
-                  labels.host = "atlas";
+                  alert = "CriticalUnitDown";
+                  # Units whose loss cuts off access to the fleet or the
+                  # data on it. Restart=always keeps a crashing container
+                  # "activating" rather than "failed", so not-active is
+                  # the signal. Units absent from a host never match.
+                  expr = let
+                    units = [
+                      "sshd"
+                      "netbird"
+                      "keepalived"
+                      "podman-newt"
+                      "zfs-(import-.+|mount|zed|manage-datasets|load-key-.+)"
+                      "podman-(traefik|gerbil|pangolin|crowdsec|pocket-id|ntfy|netbird-(mgmt|signal|relay))"
+                    ];
+                  in ''node_systemd_unit_state{state="active", name=~`(${lib.concatStringsSep "|" units})\.service`} == 0'';
+                  for = "10m";
+                  labels.severity = "critical";
+                  annotations.summary = "{{ $labels.name }} on {{ $labels.host }} has not been active for 10 minutes";
                 }
                 {
-                  targets = ["vulcan.lan:9100"];
-                  labels.host = "vulcan";
+                  alert = "FilesystemFull";
+                  # ZFS datasets report pool free space, so pools are
+                  # watched by ZfsPoolFull instead.
+                  expr = ''node_filesystem_avail_bytes{fstype=~"ext4|xfs|btrfs"} / node_filesystem_size_bytes < 0.10'';
+                  for = "15m";
+                  labels.severity = "critical";
+                  annotations.summary = "{{ $labels.mountpoint }} on {{ $labels.host }} has under 10% free";
                 }
                 {
-                  targets = ["pallas.lan:9100"];
-                  labels.host = "pallas";
-                }
-                {
-                  targets = ["hecate.lan:9100"];
-                  labels.host = "hecate";
-                }
-                {
-                  targets = ["prometheus.lan:9100"];
-                  labels.host = "prometheus";
-                }
-                {
-                  # janus is a cloud VPS — no LAN DNS, reached over the
-                  # netbird overlay. Resolution works inside this container
-                  # because podman inherits the host's resolver.
-                  targets = ["janus.netbird.selfhosted:9100"];
-                  labels.host = "janus";
-                }
-              ];
-              # Copy the explicit `host` label onto `instance` so community
-              # node-exporter dashboards (which template on `instance`) show
-              # readable host names instead of `vulcan.lan:9100`.
-              relabel_configs = [
-                {
-                  source_labels = ["host"];
-                  target_label = "instance";
+                  alert = "JanusMemoryLow";
+                  # janus has no swap; Pangolin, netbird and Pocket-ID share
+                  # 2 GiB and the OOM killer picks among them.
+                  expr = ''node_memory_MemAvailable_bytes{host="janus"} < 200 * 1024 * 1024'';
+                  for = "10m";
+                  labels.severity = "warning";
+                  annotations.summary = "janus has under 200 MiB of memory available";
                 }
               ];
             }
             {
-              job_name = "podman-exporter";
-              static_configs = [
+              name = "dns";
+              rules = [
                 {
-                  # atlas's podman-exporter shares the observability network
-                  # with prometheus, so the container alias resolves directly —
-                  # no host port hop, no firewall dependency.
-                  targets = ["podman-exporter:9882"];
-                  labels.host = "atlas";
+                  alert = "LanDnsDown";
+                  expr = ''probe_success{job="dns-local", resolver="vip"} == 0'';
+                  for = "3m";
+                  labels.severity = "critical";
+                  annotations.summary = "LAN DNS (192.168.0.254) is not answering for local names";
                 }
                 {
-                  targets = ["vulcan.lan:9882"];
-                  labels.host = "vulcan";
+                  alert = "LanDnsUpstreamDown";
+                  expr = ''probe_success{job="dns-upstream", resolver="vip"} == 0'';
+                  for = "10m";
+                  labels.severity = "critical";
+                  annotations.summary = "LAN DNS (192.168.0.254) cannot resolve internet names";
                 }
                 {
-                  targets = ["janus.netbird.selfhosted:9882"];
-                  labels.host = "janus";
+                  alert = "DnsResolverDown";
+                  # One Pi-hole down leaves the LAN on the other with no
+                  # failover, and pallas's also serves DHCP.
+                  expr = ''probe_success{job="dns-local", resolver!="vip"} == 0'';
+                  for = "30m";
+                  labels.severity = "critical";
+                  annotations.summary = "The Pi-hole on {{ $labels.host }} has not answered for 30 minutes";
                 }
               ];
-              relabel_configs = [
+            }
+            {
+              name = "storage";
+              rules = [
                 {
-                  source_labels = ["host"];
-                  target_label = "instance";
+                  alert = "ZfsPoolUnhealthy";
+                  expr = ''node_zfs_zpool_state{state!="online"} == 1'';
+                  for = "1m";
+                  labels.severity = "critical";
+                  annotations.summary = "ZFS pool {{ $labels.zpool }} on {{ $labels.host }} is {{ $labels.state }}";
+                }
+                {
+                  alert = "ZfsPoolFull";
+                  expr = "zfs_pool_allocated_bytes / zfs_pool_size_bytes > 0.90";
+                  for = "15m";
+                  labels.severity = "critical";
+                  annotations.summary = ''ZFS pool {{ $labels.pool }} on {{ $labels.host }} is {{ $value | humanizePercentage }} full'';
+                }
+                {
+                  alert = "SmartFailing";
+                  expr = "smartctl_device_smart_status == 0";
+                  labels.severity = "critical";
+                  annotations.summary = "{{ $labels.device }} on {{ $labels.host }} reports a failing SMART health status";
+                }
+                {
+                  alert = "DiskDefectsGrowing";
+                  # The counters are lifetime totals, and older drives carry
+                  # nonzero ones, so only growth is news.
+                  expr = "delta(smartctl_scsi_grown_defect_list[6h]) > 0";
+                  labels.severity = "critical";
+                  annotations.summary = "{{ $labels.device }} on {{ $labels.host }} has grown new defects in the last 6 hours";
+                }
+                {
+                  alert = "DiskUncorrectedErrors";
+                  expr = lib.concatMapStringsSep " or " (op: ''label_replace(delta(smartctl_${op}_total_uncorrected_errors[6h]) > 0, "op", "${op}", "", "")'') ["read" "write" "verify"];
+                  labels.severity = "critical";
+                  annotations.summary = "{{ $labels.device }} on {{ $labels.host }} hit uncorrected {{ $labels.op }} errors in the last 6 hours";
+                }
+                {
+                  alert = "NvmeMediaErrors";
+                  expr = "delta(smartctl_device_media_errors[6h]) > 0 or smartctl_device_critical_warning > 0";
+                  labels.severity = "critical";
+                  annotations.summary = "NVMe {{ $labels.device }} on {{ $labels.host }} reports media errors or a critical warning";
+                }
+              ];
+            }
+            {
+              name = "monitoring";
+              rules = [
+                {
+                  alert = "ExporterDown";
+                  # These exporters' alerts can't fire while they are down.
+                  expr = ''up{job=~"smartctl|zfs|dns-.+"} == 0'';
+                  for = "30m";
+                  labels.severity = "critical";
+                  annotations.summary = "The {{ $labels.job }} scrape of {{ $labels.instance }} has failed for 30 minutes, so its alerts are blind";
                 }
               ];
             }
           ];
+          extraScrapeConfigs =
+            [
+              {
+                job_name = "node";
+                static_configs = [
+                  {
+                    # atlas self-scrape uses podman's host-gateway DNS to avoid
+                    # a circular dependency through the local pi-hole.
+                    targets = ["host.containers.internal:9100"];
+                    labels.host = "atlas";
+                  }
+                  {
+                    targets = ["vulcan.lan:9100"];
+                    labels.host = "vulcan";
+                  }
+                  {
+                    targets = ["pallas.lan:9100"];
+                    labels.host = "pallas";
+                  }
+                  {
+                    targets = ["hecate.lan:9100"];
+                    labels.host = "hecate";
+                  }
+                  {
+                    targets = ["prometheus.lan:9100"];
+                    labels.host = "prometheus";
+                  }
+                  {
+                    # janus is a cloud VPS — no LAN DNS, reached over the
+                    # netbird overlay. Resolution works inside this container
+                    # because podman inherits the host's resolver.
+                    targets = ["janus.netbird.selfhosted:9100"];
+                    labels.host = "janus";
+                  }
+                ];
+                # Copy the explicit `host` label onto `instance` so community
+                # node-exporter dashboards (which template on `instance`) show
+                # readable host names instead of `vulcan.lan:9100`.
+                relabel_configs = [
+                  {
+                    source_labels = ["host"];
+                    target_label = "instance";
+                  }
+                ];
+              }
+              {
+                job_name = "smartctl";
+                # The exporter refreshes from smartctl once a minute at most.
+                scrape_interval = "60s";
+                static_configs = [
+                  {
+                    targets = ["host.containers.internal:9633"];
+                    labels.host = "atlas";
+                  }
+                  {
+                    targets = ["vulcan.lan:9633"];
+                    labels.host = "vulcan";
+                  }
+                ];
+                relabel_configs = [
+                  {
+                    source_labels = ["host"];
+                    target_label = "instance";
+                  }
+                ];
+              }
+              {
+                job_name = "zfs";
+                static_configs = [
+                  {
+                    targets = ["host.containers.internal:9134"];
+                    labels.host = "atlas";
+                  }
+                  {
+                    targets = ["vulcan.lan:9134"];
+                    labels.host = "vulcan";
+                  }
+                ];
+                relabel_configs = [
+                  {
+                    source_labels = ["host"];
+                    target_label = "instance";
+                  }
+                ];
+              }
+            ]
+            ++ map (module: {
+              job_name = "dns-${module}";
+              metrics_path = "/probe";
+              params.module = ["dns_${module}"];
+              static_configs = [
+                {
+                  # The address clients get from DHCP, held by keepalived.
+                  targets = ["192.168.0.254:53"];
+                  labels.resolver = "vip";
+                }
+                {
+                  targets = ["192.168.0.2:53"];
+                  labels = {
+                    resolver = "pallas";
+                    host = "pallas";
+                  };
+                }
+                {
+                  targets = ["192.168.0.77:53"];
+                  labels = {
+                    resolver = "hecate";
+                    host = "hecate";
+                  };
+                }
+              ];
+              relabel_configs = [
+                {
+                  source_labels = ["__address__"];
+                  target_label = "__param_target";
+                }
+                {
+                  source_labels = ["resolver"];
+                  target_label = "instance";
+                }
+                {
+                  target_label = "__address__";
+                  replacement = "host.containers.internal:${toString config.services.prometheus.exporters.blackbox.port}";
+                }
+              ];
+            }) ["local" "upstream"]
+            ++ [
+              {
+                job_name = "podman-exporter";
+                static_configs = [
+                  {
+                    # atlas's podman-exporter shares the observability network
+                    # with prometheus, so the container alias resolves directly —
+                    # no host port hop, no firewall dependency.
+                    targets = ["podman-exporter:9882"];
+                    labels.host = "atlas";
+                  }
+                  {
+                    targets = ["vulcan.lan:9882"];
+                    labels.host = "vulcan";
+                  }
+                  {
+                    targets = ["janus.netbird.selfhosted:9882"];
+                    labels.host = "janus";
+                  }
+                ];
+                relabel_configs = [
+                  {
+                    source_labels = ["host"];
+                    target_label = "instance";
+                  }
+                ];
+              }
+            ];
         };
 
         alertmanager = {
@@ -603,6 +810,20 @@
                 }
               ];
             };
+            inhibit_rules = [
+              {
+                # A host that is down takes its other alerts with it.
+                source_matchers = ["alertname = HostDown"];
+                target_matchers = ["alertname != HostDown"];
+                equal = ["host"];
+              }
+              {
+                # Prometheus reaches the LAN hosts by .lan name, so a DNS
+                # outage makes every one of them look down.
+                source_matchers = ["alertname = LanDnsDown"];
+                target_matchers = ["alertname = HostDown"];
+              }
+            ];
             receivers = [
               {name = "null";}
               {
