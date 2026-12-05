@@ -77,9 +77,14 @@ in {
           # DNS resolver down. Pinning Netbird's resolver to a loopback high
           # port keeps port 53 free for Pi-hole. (netbird >=0.74 no longer frees
           # the socket via DisableDNS alone.)
+          #
+          # Netbird also DNATs <resolver-ip>:53 to that port, so the IP must be
+          # one nothing else queries: on 127.0.0.1 it captured the host's own
+          # lookups and answered them REFUSED. 127.0.0.153 is the address
+          # netbird itself falls back to for the same reason.
           // optionalAttrs (!cfg.manageDNS) {
             DisableDNS = true;
-            CustomDNSAddress = "127.0.0.1:5053";
+            CustomDNSAddress = "127.0.0.153:5053";
           };
         login = mkIf (cfg.setupKeyFile != null) {
           enable = true;
