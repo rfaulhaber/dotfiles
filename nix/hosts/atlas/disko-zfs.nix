@@ -8,10 +8,14 @@
 # boot-time import comes from boot.zfs.extraPools in configuration.nix).
 # Reference, as built:
 #
-#   data (raidz2 x3, 20 SAS disks on the LSI HBA, ashift=12, ~188T raw)
+#   data (raidz2 x4, 25 SAS disks on the LSI HBA, ashift=12, ~261T raw)
 #     raidz2-0: 6x 12TB HGST HUH721212AL4200
 #     raidz2-1: 6x 12TB HGST HUH721212AL4200
 #     raidz2-2: 8x  8TB (6x H7280A520SUN8.0T + 2x HUH728080AL52xx)
+#     raidz2-3: 5x 16TB Seagate (3x ST16000NM002G + 2x ST16000NM004J)
+#       wwn-0x5000c500cb1503ab arrived with its SMART and FARM power-on
+#       hours zeroed; its FARM workload counters show real prior use and
+#       22 unrecoverable reads. Treat it as the first replacement suspect.
 #   No log/cache/spare vdevs. The SAS disks expose only wwn- by-id names.
 #   Pool-root props inherited by every dataset: mountpoint=none,
 #   recordsize=1M, compression=lz4, atime=off, xattr=sa, acltype=posix.
