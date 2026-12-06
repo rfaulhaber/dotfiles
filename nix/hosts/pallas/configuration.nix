@@ -163,11 +163,18 @@ in {
     firewall = {
       enable = true;
       # required for pihole
-      allowedTCPPorts = [8085 80 53 67 443];
+      allowedTCPPorts = [53 67];
       allowedUDPPorts = [53 67 68 123 546 547];
+      # Caddy (80/443) and the Pi-hole admin UI (8085) serve the LAN and
+      # overlay only. Every LAN name for them resolves to an IPv4 address,
+      # so IPv6 never needs these ports, and pallas's global IPv6 addresses
+      # would otherwise let any internet host that learns one reach every
+      # proxied service by Host header if the router passes inbound IPv6.
+      interfaces.wt0.allowedTCPPorts = [80 443 8085];
       extraCommands = ''
         iptables -I INPUT 1 -p tcp -m tcp --dport 4711 -i lo -j ACCEPT
         iptables -I INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+        iptables -A nixos-fw -p tcp -s 192.168.0.0/24 -m multiport --dports 80,443,8085 -j nixos-fw-accept
       '';
     };
   };
