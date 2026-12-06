@@ -9,8 +9,27 @@ with lib; let
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
 
-  acmeCerts = unique (filter (c: c != null) (mapAttrsToList (_: p: p.acmeCert) cfg.reverseProxies));
+  sites = attrValues cfg.reverseProxies ++ attrValues cfg.fileServers;
+  acmeCerts = unique (filter (c: c != null) (map (s: s.acmeCert) sites));
   certMount = cert: "/certs/${cert}";
+
+  tlsDirectives = site:
+    optional ((site.tls or null) == "internal") "tls internal"
+    ++ optional (site.acmeCert != null) "tls ${certMount site.acmeCert}/fullchain.pem ${certMount site.acmeCert}/key.pem";
+
+  acmeCertOption = mkOption {
+    type = types.nullOr types.str;
+    default = null;
+    example = "lan.example.com";
+    description = ''
+      Name of a `security.acme.certs` entry whose certificate caddy
+      serves for this site instead of issuing its own. The host's
+      ACME client obtains and renews it (typically via DNS-01, which
+      works for names never reachable from the internet), and caddy
+      reloads when it renews. Every name in `hosts` must be covered
+      by the certificate. Requires scheme = "https".
+    '';
+  };
 
   # Whether a certificate for `names` is valid for `host`. A wildcard covers
   # exactly one label, so *.example.com matches a.example.com but neither
@@ -36,33 +55,48 @@ with lib; let
         if proxy.upstreamScheme == "https"
         then "https://${proxy.upstream}"
         else proxy.upstream;
-      directives =
-        optional (proxy.tls == "internal") "tls internal"
-        ++ optional (proxy.acmeCert != null) "tls ${certMount proxy.acmeCert}/fullchain.pem ${certMount proxy.acmeCert}/key.pem"
-        ++ (
-          if proxy.upstreamTlsInsecure
-          then [
-            "reverse_proxy ${upstream} {"
-            "  transport http {"
-            "    tls_insecure_skip_verify"
-            "  }"
-            "}"
-          ]
-          else ["reverse_proxy ${upstream}"]
-        );
-    in ''
-      ${hosts} {
-        ${concatStringsSep "\n  " directives}
-      }
-    '';
+      proxyDirectives =
+        if proxy.upstreamTlsInsecure
+        then [
+          "reverse_proxy ${upstream} {"
+          "  transport http {"
+          "    tls_insecure_skip_verify"
+          "  }"
+          "}"
+        ]
+        else ["reverse_proxy ${upstream}"];
+      legacyHosts = concatStringsSep ",\n" (map (h: "http://${h}") proxy.legacyHosts);
+      legacyDirectives =
+        [
+          "@browser header Accept *text/html*"
+          "redir @browser ${proxy.scheme}://${head proxy.hosts}{uri} permanent"
+        ]
+        ++ proxyDirectives;
+    in
+      ''
+        ${hosts} {
+          ${concatStringsSep "\n  " (tlsDirectives proxy ++ proxyDirectives)}
+        }
+      ''
+      + optionalString (proxy.legacyHosts != []) ''
+
+        ${legacyHosts} {
+          ${concatStringsSep "\n  " legacyDirectives}
+        }
+      '';
 
     # Generate a file server block
     mkFileServerBlock = _name: site: let
       hosts = concatStringsSep ",\n" (map (h: "${site.scheme}://${h}") site.hosts);
+      directives =
+        tlsDirectives site
+        ++ [
+          "root * ${site.root}"
+          "file_server"
+        ];
     in ''
       ${hosts} {
-        root * ${site.root}
-        file_server
+        ${concatStringsSep "\n  " directives}
       }
     '';
 
@@ -180,17 +214,19 @@ with lib; let
         '';
       };
 
-      acmeCert = mkOption {
-        type = types.nullOr types.str;
-        default = null;
-        example = "lan.example.com";
+      acmeCert = acmeCertOption;
+
+      legacyHosts = mkOption {
+        type = types.listOf types.str;
+        default = [];
+        example = ["radarr.home.lan"];
         description = ''
-          Name of a `security.acme.certs` entry whose certificate caddy
-          serves for this site instead of issuing its own. The host's
-          ACME client obtains and renews it (typically via DNS-01, which
-          works for names never reachable from the internet), and caddy
-          reloads when it renews. Every name in `hosts` must be covered
-          by the certificate. Requires scheme = "https".
+          Former names for this site, still served over plain http.
+          Browsers (requests accepting text/html) are permanently
+          redirected to the first of `hosts`; every other client keeps
+          being proxied, since API clients, apps and registered agents
+          can hold an address they never revisit and may not follow a
+          redirect.
         '';
       };
 
@@ -228,6 +264,8 @@ with lib; let
         default = "http";
         description = "URL scheme for the frontend";
       };
+
+      acmeCert = acmeCertOption;
     };
   };
 in {
@@ -299,6 +337,14 @@ in {
         description = "Hostnames for the index page";
       };
 
+      scheme = mkOption {
+        type = types.enum ["http" "https"];
+        default = "http";
+        description = "URL scheme for the index page";
+      };
+
+      acmeCert = acmeCertOption;
+
       title = mkOption {
         type = types.str;
         default = "Service Index";
@@ -320,28 +366,35 @@ in {
   };
 
   config = mkIf cfg.enable {
-    assertions = concatLists (mapAttrsToList (name: p: [
+    assertions = let
+      certAssertions = kind: name: s: [
         {
-          assertion = p.tls == null || p.scheme == "https";
-          message = "modules.linux.oci.services.caddy.reverseProxies.${name}: tls = \"internal\" requires scheme = \"https\" (the site address decides whether caddy serves TLS at all).";
-        }
-        {
-          assertion = !p.upstreamTlsInsecure || p.upstreamScheme == "https";
-          message = "modules.linux.oci.services.caddy.reverseProxies.${name}: upstreamTlsInsecure requires upstreamScheme = \"https\" (verification only applies to a TLS backhaul).";
-        }
-        {
-          assertion = p.acmeCert == null || (p.tls == null && p.scheme == "https");
-          message = "modules.linux.oci.services.caddy.reverseProxies.${name}: acmeCert requires scheme = \"https\" and excludes tls.";
+          assertion = s.acmeCert == null || ((s.tls or null) == null && s.scheme == "https");
+          message = "modules.linux.oci.services.caddy.${kind}.${name}: acmeCert requires scheme = \"https\" and excludes tls.";
         }
         {
           assertion = let
-            acme = config.security.acme.certs.${p.acmeCert};
+            acme = config.security.acme.certs.${s.acmeCert};
           in
-            p.acmeCert == null || all (certCovers ([acme.domain] ++ acme.extraDomainNames)) p.hosts;
-          message = "modules.linux.oci.services.caddy.reverseProxies.${name}: certificate \"${toString p.acmeCert}\" does not cover every name in hosts (${concatStringsSep ", " p.hosts}).";
+            s.acmeCert == null || all (certCovers ([acme.domain] ++ acme.extraDomainNames)) s.hosts;
+          message = "modules.linux.oci.services.caddy.${kind}.${name}: certificate \"${toString s.acmeCert}\" does not cover every name in hosts (${concatStringsSep ", " s.hosts}).";
         }
-      ])
-      cfg.reverseProxies);
+      ];
+    in
+      concatLists (mapAttrsToList (name: p:
+        [
+          {
+            assertion = p.tls == null || p.scheme == "https";
+            message = "modules.linux.oci.services.caddy.reverseProxies.${name}: tls = \"internal\" requires scheme = \"https\" (the site address decides whether caddy serves TLS at all).";
+          }
+          {
+            assertion = !p.upstreamTlsInsecure || p.upstreamScheme == "https";
+            message = "modules.linux.oci.services.caddy.reverseProxies.${name}: upstreamTlsInsecure requires upstreamScheme = \"https\" (verification only applies to a TLS backhaul).";
+          }
+        ]
+        ++ certAssertions "reverseProxies" name p)
+      cfg.reverseProxies)
+      ++ concatLists (mapAttrsToList (certAssertions "fileServers") cfg.fileServers);
 
     security.acme.certs = genAttrs acmeCerts (_: {
       reloadServices = ["podman-caddy.service"];
@@ -352,7 +405,7 @@ in {
     # Add the index file server if enabled
     modules.linux.oci.services.caddy.fileServers = mkIf cfg.index.enable {
       index = {
-        hosts = cfg.index.hosts;
+        inherit (cfg.index) hosts scheme acmeCert;
         root = "/srv/index";
       };
     };

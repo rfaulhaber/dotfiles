@@ -8,25 +8,28 @@
   # Pi-holes answer for them; public DNS never points here.
   lanDomain = "h.3679.space";
 
-  homeLan = import ./reverse-proxies.nix;
-  # Each home.lan service is also served as <name>.${lanDomain} over https.
-  # The home.lan names stay because apps and OIDC clients have them
-  # configured as their own URL.
-  tlsProxies = lib.mapAttrs' (name: proxy:
-    lib.nameValuePair "${name}-tls" (proxy
-      // {
-        hosts = map (h: "${lib.removeSuffix ".home.lan" h}.${lanDomain}") proxy.hosts;
-        scheme = "https";
-        tls = null;
-        acmeCert = lanDomain;
-        showInIndex = false;
-      }))
-  homeLan;
+  # Services used to live under home.lan, which no public CA can issue for.
+  # Those names still resolve and still proxy for API clients and agents
+  # that saved them (the Forgejo runners poll git.home.lan from their
+  # registration file); browsers get redirected.
+  legacyDomain = "home.lan";
+
+  reverseProxies = lib.mapAttrs (name: proxy:
+    proxy
+    // {
+      hosts = ["${name}.${lanDomain}"];
+      legacyHosts = ["${name}.${legacyDomain}"];
+      scheme = "https";
+      acmeCert = lanDomain;
+    })
+  (import ./reverse-proxies.nix);
 in {
   security.acme = {
     acceptTerms = true;
     certs.${lanDomain} = {
       domain = "*.${lanDomain}";
+      # The apex serves the service index.
+      extraDomainNames = [lanDomain];
       dnsProvider = "porkbun";
       # The Pi-holes answer every name under lanDomain locally; lego's zone
       # and challenge lookups need the public view.
@@ -73,20 +76,27 @@ in {
           # Every name under these lands on caddy below, which routes by
           # Host header; must match hecate's list for failover.
           dns.addressRecords = {
-            "home.lan" = "192.168.0.2";
+            ${legacyDomain} = "192.168.0.2";
             ${lanDomain} = "192.168.0.2";
           };
         };
         caddy = {
           enable = true;
           baseDir = "/docker/caddy";
-          reverseProxies = homeLan // tlsProxies;
+          inherit reverseProxies;
           index = {
             enable = true;
-            hosts = ["home.lan"];
+            hosts = [lanDomain];
+            scheme = "https";
+            acmeCert = lanDomain;
             title = "Service Index";
             description = "Available services on the local network";
           };
+          extraConfig = ''
+            http://${legacyDomain} {
+              redir https://${lanDomain}{uri} permanent
+            }
+          '';
         };
       };
   };

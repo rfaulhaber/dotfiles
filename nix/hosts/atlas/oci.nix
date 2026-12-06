@@ -963,9 +963,8 @@
           enable = true;
           baseDir = "/data/apps/grafana";
           openFirewall = true;
-          # https since pallas's caddy serves this name with tls internal;
-          # the PocketID client's redirect URI must match the https form.
-          rootUrl = "https://grafana.home.lan";
+          # The PocketID client's redirect URI must match this exactly.
+          rootUrl = "https://grafana.h.3679.space";
           dashboardsPath = ./dashboards;
           oidc = {
             enable = true;
