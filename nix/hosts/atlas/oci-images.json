@@ -8,7 +8,7 @@
   "calibre": {
     "image": {
       "version": "latest",
-      "digest": "sha256:bbf2b494238d83b51e947e9588d03e19053cd74aaa933a7db89f96ed42cc2d43"
+      "digest": "sha256:23fce5825b400333d106b72b460c93a378658ba81eb7bddf958b97a45b3a6345"
     }
   },
   "calibre-web-auto": {
@@ -38,7 +38,7 @@
   "gluetun": {
     "image": {
       "version": "latest",
-      "digest": "sha256:588669f087afa1c57199bd82dcb9160a141cf1285a3eb8a0baa0d513feca98fa"
+      "digest": "sha256:80faf355d0449c1074db78fdde44601cacf177f00e00f200cc315d0a9fcebd83"
     }
   },
   "grafana": {
@@ -61,7 +61,7 @@
     "redis": {
       "image": {
         "version": "9",
-        "digest": "sha256:169567d6288e5f08aa141847c0c3e0864a32e727682ca6f052a20567c7103ef8"
+        "digest": "sha256:1b0f8bddc9e92cfb06880738844dcfab84133c7b6a4825f5379cfcd7b8d53c70"
       }
     }
   },
@@ -86,7 +86,7 @@
   "lidarr": {
     "image": {
       "version": "nightly",
-      "digest": "sha256:fc907a39a7b86571d443f1754db008bccf9728c94222273eeaaffb84b28f36b0"
+      "digest": "sha256:0b0290ca518a52e2c751b70885865aee34e4ed8225574fd75f6a5ea14bb8cd0d"
     }
   },
   "linkding": {
@@ -122,13 +122,13 @@
   "newt": {
     "image": {
       "version": "latest",
-      "digest": "sha256:03561e3f3d10b94ee7839318ae46e5acf8b4431550ea1d0e15666ab60caa2e43"
+      "digest": "sha256:f73152e6397df90f399878ed980405e4c4d22cb69d241cb5fb14f8a3b129c84f"
     }
   },
   "nzbget": {
     "image": {
       "version": "latest",
-      "digest": "sha256:c2c2d92d62e6c1c2ed054fc0bbfc9ca3629b38ba7d10714af0031a46ea92e18d"
+      "digest": "sha256:4257ff027ce8974cca69a5d8dc7fb562a54c041953b133537569b025b83fd250"
     }
   },
   "paperless": {
@@ -145,7 +145,7 @@
     "redis": {
       "image": {
         "version": "8-alpine",
-        "digest": "sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483"
+        "digest": "sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434"
       }
     }
   },
@@ -164,7 +164,7 @@
   "prowlarr": {
     "image": {
       "version": "develop",
-      "digest": "sha256:e09b98ba80c95a801448b0aeff45d2a3286c363cff1ef62c6768d80dc1242ad9"
+      "digest": "sha256:e7824200b5b7c3e1c3c1ad1de0a7dd248ad202a98cb0000022e5ba1624a1f79c"
     }
   },
   "radarr": {
@@ -212,7 +212,7 @@
   "sonarr": {
     "image": {
       "version": "latest",
-      "digest": "sha256:5c943771636f8f13b833efc0eae81b9373737435a262503a29157842c052ed0b"
+      "digest": "sha256:8f4571cb63ab8f187723a0aa23c9346f5d12b85352e864267e1885ccbafca535"
     }
   },
   "soularr": {
@@ -224,7 +224,7 @@
   "syncthing": {
     "image": {
       "version": "latest",
-      "digest": "sha256:91e5a75d719b4f9919fc5332c7350d1477cf07bd62143506cec88694e94fbbc9"
+      "digest": "sha256:2ff3a7c7556e6a0c2944480f22f3de56b45d9896e6e52039f92f34c2970a85d1"
     }
   },
   "tautulli": {
@@ -248,7 +248,7 @@
   "sure": {
     "image": {
       "version": "latest",
-      "digest": "sha256:1346cd53a7bf7d69f2c056b4b4b430fc6cdcc4bad8ae6adc2c5eea62149d5b3a"
+      "digest": "sha256:aedf35e6ebd6eefa089b7c0b2deb05e14c0251a211159f736b6cdf43e1033529"
     },
     "postgres": {
       "image": {
@@ -259,7 +259,7 @@
     "redis": {
       "image": {
         "version": "8-alpine",
-        "digest": "sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483"
+        "digest": "sha256:87c61606a75b9881ae72965b6c1e3a6d676294877cad108035812c34b06b7434"
       }
     }
   },
