@@ -94,7 +94,7 @@ def ffprobe-tags [file: string]: nothing -> record {
   }
   let res = (try { ^ffprobe -v quiet -print_format json -show_format $file | complete } catch { null })
   if $res == null or $res.exit_code != 0 {
-    dbg $"ffprobe failed on ($file | path basename) (exit ($res.exit_code? | default 'n/a'))"
+    dbg $"ffprobe failed on ($file | path basename) \(exit ($res.exit_code? | default 'n/a')\)"
     return {}
   }
   let tags = (try { $res.stdout | from json | get format.tags? | default {} } catch { {} })
@@ -278,7 +278,7 @@ def lidarr-register [base: string, key: string, root: string, qid: int, mid: int
         monitored: false
         addOptions: { monitor: "none", searchForMissingAlbums: false }
       })
-      dbg $"adding artist '($cand.artistName)' (root ($root), quality ($qid), metadata ($mid))"
+      dbg $"adding artist '($cand.artistName)' \(root ($root), quality ($qid), metadata ($mid)\)"
       lidarr-post $base $key "/artist" $body
     })
 
