@@ -115,4 +115,24 @@ print "path translation matches whole components and errors outside both roots"
 assert (fails $"to-container ($path_ctx) '/data/musicbox/x'")
 assert (fails "to-container {root: '/music', music_root: '/data/music', watch_dir: '', staging_path: ''} '/tmp/x'")
 
+print "decide-library-album accepts an album present in the library"
+let res = (call "decide-library-album {albumType: 'Album', secondaryTypes: []} {id: 7} 'Studio Albums'")
+assert equal $res.ok true
+
+print "decide-library-album names the type and profile when the metadata profile hid the album"
+let res = (call "decide-library-album {albumType: 'EP', secondaryTypes: []} null 'Studio Albums + EPs'")
+assert equal $res.ok false
+assert ($res.reason | str contains "EP")
+assert ($res.reason | str contains "Studio Albums + EPs")
+
+print "decide-library-album includes secondary types and omits an unknown profile"
+let res = (call "decide-library-album {albumType: 'Album', secondaryTypes: ['Live', 'Compilation']} null ''")
+assert equal $res.reason "Album/Live/Compilation release hidden by metadata profile"
+
+print "partition-import-items takes only tracked items on the target album"
+let items = '[{path: "a", album: {id: 5}, tracks: [{id: 1}]}, {path: "b", album: {id: 5}, tracks: []}, {path: "c", album: {id: 9}, tracks: [{id: 2}]}, {path: "d", album: null, tracks: []}]'
+let res = (call $"partition-import-items ($items) 5")
+assert equal ($res.take | get path) ["a"]
+assert equal ($res.leave | get path) ["b" "c" "d"]
+
 print "all tests passed"

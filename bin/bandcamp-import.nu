@@ -327,14 +327,15 @@ def lidarr-key [host: string]: nothing -> any {
   }
 }
 
-def lidarr-get [base: string, key: string, path: string]: nothing -> any {
+# `--max-time` bounds one request; left off, the request waits indefinitely.
+def lidarr-get [base: string, key: string, path: string, --max-time: duration]: nothing -> any {
   dbg $"GET ($base)/api/v1($path)"
-  http get --headers ["X-Api-Key" $key] $"($base)/api/v1($path)"
+  http get --max-time $max_time --headers ["X-Api-Key" $key] $"($base)/api/v1($path)"
 }
 
-def lidarr-post [base: string, key: string, path: string, body: any]: nothing -> any {
+def lidarr-post [base: string, key: string, path: string, body: any, --max-time: duration]: nothing -> any {
   dbg $"POST ($base)/api/v1($path)"
-  http post --content-type application/json --headers ["X-Api-Key" $key] $"($base)/api/v1($path)" $body
+  http post --max-time $max_time --content-type application/json --headers ["X-Api-Key" $key] $"($base)/api/v1($path)" $body
 }
 
 # Resolve the root folder / profile ids the add-artist call needs, and carry
@@ -425,11 +426,11 @@ def lidarr-lookups [ctx: record]: nothing -> record<album: closure, artist: clos
 # "completed" command can still have done nothing, so callers check `result`.
 def lidarr-wait [ctx: record, id: int, timeout: duration]: nothing -> record<status: string, result: string> {
   let deadline = ((date now) + $timeout)
-  mut cmd = (lidarr-get $ctx.url $ctx.key $"/command/($id)")
+  mut cmd = (lidarr-get $ctx.url $ctx.key $"/command/($id)" --max-time 30sec)
   while $cmd.status not-in [completed failed aborted cancelled orphaned] {
     if (date now) >= $deadline { return {status: "timeout", result: ""} }
     sleep 2sec
-    $cmd = (lidarr-get $ctx.url $ctx.key $"/command/($id)")
+    $cmd = (lidarr-get $ctx.url $ctx.key $"/command/($id)" --max-time 30sec)
   }
   {status: $cmd.status, result: ($cmd | get -o result | default "")}
 }
@@ -468,6 +469,79 @@ def lidarr-library-album [ctx: record, artist_id: int, foreign_album_id: string]
   lidarr-get $ctx.url $ctx.key $"/album?artistId=($artist_id)"
   | where foreignAlbumId == $foreign_album_id
   | get -o 0
+}
+
+# Whether the album the release resolved to made it into the library. Lookup
+# ignores the metadata profile but the library does not, so a missing library
+# album means the profile filtered its type out. `profile_name` may be "" when
+# the artist predates this run and its profile is unknown.
+def decide-library-album [lookup_album: record, library_album: any, profile_name: string]: nothing -> record<ok: bool, reason: string> {
+  if $library_album != null { return {ok: true, reason: ""} }
+  let types = ([($lookup_album | get -o albumType | default "Album")] ++ ($lookup_album | get -o secondaryTypes | default []) | str join "/")
+  let profile = (if $profile_name == "" { "" } else { $" '($profile_name)'" })
+  {ok: false, reason: $"($types) release hidden by metadata profile($profile)"}
+}
+
+# Split manualimport items into those to import (on the target album, with
+# matched tracks) and the rest. Lidarr identifies each file independently, so
+# bonus files and strays come back on other albums or with no tracks.
+def partition-import-items [items: list<any>, album_id: int]: nothing -> record<take: list<any>, leave: list<any>> {
+  let wanted = {|i| (($i | get -o album.id) == $album_id) and (($i | get -o tracks | default [] | length) > 0) }
+  {
+    take: ($items | where {|i| do $wanted $i })
+    leave: ($items | where {|i| not (do $wanted $i) })
+  }
+}
+
+# Hand a staged album folder to Lidarr's ManualImport, forcing every file onto
+# `album_id` so a mis-tagged file cannot pull the import to another album. The
+# command imports exactly the ids it is given with no specification checks, so
+# the identification pass is the only gate. Never throws: an HTTP error or a
+# failed command comes back in `reasons` so the caller can fall back to
+# placement. `imported` counts moved files by their absence from staging, which
+# stays correct if the command timed out part-way.
+def lidarr-import-release [ctx: record, staged: string, artist_id: int, album_id: int]: nothing -> record<imported: int, reasons: list<string>> {
+  try {
+    let query = ({folder: (to-container $ctx $staged), artistId: $artist_id, filterExistingFiles: false} | url build-query)
+    let found = (lidarr-get $ctx.url $ctx.key $"/manualimport?($query)" --max-time 2min)
+    if ($found | is-empty) { return {imported: 0, reasons: ["Lidarr found no importable files in the staged folder"]} }
+
+    let update = (
+      $found
+      | each {|i|
+        {id: $i.id, path: $i.path, artistId: $artist_id, albumId: $album_id, albumReleaseId: ($i | get -o albumReleaseId), quality: $i.quality, replaceExistingFiles: false}
+        | compact -e albumReleaseId
+      }
+    )
+    let items = (lidarr-post $ctx.url $ctx.key "/manualimport" $update --max-time 2min)
+    let parts = (partition-import-items $items $album_id)
+
+    mut reasons = ($parts.leave | each {|i| $i | get -o rejections | default [] | get reason } | flatten | uniq)
+    if ($parts.take | is-empty) {
+      if ($reasons | is-empty) { $reasons = ["Lidarr matched no tracks to the album"] }
+      return {imported: 0, reasons: $reasons}
+    }
+
+    let files = (
+      $parts.take
+      | each {|i|
+        {path: $i.path, artistId: $artist_id, albumId: $album_id, albumReleaseId: ($i | get -o albumReleaseId), trackIds: ($i.tracks | get id), quality: $i.quality, indexerFlags: 0, disableReleaseSwitching: false}
+        | compact -e albumReleaseId
+      }
+    )
+    dbg $"ManualImport ($files | length) file\(s\) onto album id ($album_id)"
+    let cmd = (lidarr-post $ctx.url $ctx.key "/command" {name: "ManualImport", importMode: "Move", replaceExistingFiles: false, files: $files} --max-time 30sec)
+    let done = (lidarr-wait $ctx $cmd.id 10min)
+    if $done.status != "completed" or $done.result != "successful" {
+      $reasons = ($reasons | append $"import command ($done.status)/($done.result)")
+    }
+
+    let imported = ($parts.take | where {|i| not ((to-host $ctx $i.path) | path exists) } | length)
+    {imported: $imported, reasons: $reasons}
+  } catch {|e|
+    dbg $"lidarr-import-release error: ($e.msg)"
+    {imported: 0, reasons: [$"Lidarr import failed: ($e.msg)"]}
+  }
 }
 
 # Ensure the artist exists in Lidarr's catalog, then trigger a disk scan that
