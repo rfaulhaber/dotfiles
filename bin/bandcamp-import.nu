@@ -207,6 +207,103 @@ def parse-api-key [xml: string]: nothing -> any {
   if ($m | is-empty) { null } else { $m | first | get k }
 }
 
+# --- Artist resolution (pure; lookups are injected as closures) ---------------
+
+# Comparison key for names: case, punctuation and spacing differences vanish,
+# but accents are kept so "Beyonce" and "Beyoncé" stay distinct.
+def normalize-name [s: string]: nothing -> string {
+  $s | str lowercase | str replace -a -r '[^\p{L}\p{N}]+' ' ' | str trim
+}
+
+# Credit separators, matched as whole words so "Xiu Xiu" and "Andrew" survive
+# intact. The regex crate has no lookaround, hence \b rather than a lookbehind.
+const CREDIT_SEPARATOR = '(?i)(\s*(?:[&,]|\b(?:x|feat|ft|and|with)\b\.?)\s*)'
+
+# Every contiguous run of credit parts as {start, end, text}, longest first and
+# then left to right, excluding the whole credit. The text keeps the original
+# separators so it reads as the credit did.
+def credit-runs [credit: string]: nothing -> list<record> {
+  # Marking each separator lets one split yield alternating part/separator
+  # segments without losing the separators' original text.
+  let segs = ($credit | str replace -a -r $CREDIT_SEPARATOR "\u{1}${1}\u{1}" | split row "\u{1}")
+  let count = (($segs | length) // 2) + 1
+  let parts = (0..<$count | each {|i| $segs | get ($i * 2) })
+
+  $count..1
+  | where {|len| $len < $count }
+  | each {|len|
+    0..($count - $len)
+    | each {|start|
+      let end = ($start + $len - 1)
+      let text = ($segs | slice ($start * 2)..($end * 2) | str join)
+      let blank = ($parts | slice $start..$end | any {|p| ($p | str trim) == "" })
+      {start: $start, end: $end, text: $text, blank: $blank}
+    }
+  }
+  | flatten
+  | where {|r| not $r.blank }
+  | select start end text
+}
+
+def credit-groupings [credit: string]: nothing -> list<string> {
+  credit-runs $credit | get text
+}
+
+# Decide which Lidarr artists a release belongs to. Registration only ever
+# follows an exact normalized match, so a wrong guess cannot create a bogus
+# catalog entry. The records in `artists` are lookup results as Lidarr returned
+# them, ready to POST unchanged; the first is the home artist.
+def resolve-release [
+  credit: string
+  album: string
+  album_lookup: closure
+  artist_lookup: closure
+]: nothing -> record<method: string, album: any, artists: list<any>> {
+  let norm_credit = (normalize-name $credit)
+  let norm_album = (normalize-name $album)
+
+  # Padding with spaces makes the substring test whole-word.
+  let album_hit = (
+    do $album_lookup $"($credit) ($album)"
+    | where {|r|
+      let name = (normalize-name ($r | get -o artist.artistName | default ""))
+      ((normalize-name ($r | get -o title | default "")) == $norm_album) and ($name != "") and ($" ($norm_credit) " | str contains $" ($name) ")
+    }
+    | get -o 0
+  )
+  if $album_hit != null {
+    return {method: "album", album: $album_hit, artists: [$album_hit.artist]}
+  }
+
+  let whole = (exact-artist (do $artist_lookup $credit) $norm_credit)
+  if $whole != null {
+    return {method: "artist", album: null, artists: [$whole]}
+  }
+
+  mut taken = []
+  mut found = []
+  for run in (credit-runs $credit) {
+    if ($taken | any {|t| $run.start <= $t.end and $t.start <= $run.end }) { continue }
+    let hit = (exact-artist (do $artist_lookup $run.text) (normalize-name $run.text))
+    if $hit != null {
+      $taken = ($taken | append {start: $run.start, end: $run.end})
+      $found = ($found | append {start: $run.start, artist: $hit})
+    }
+  }
+
+  let artists = ($found | sort-by start | get artist | uniq-by foreignArtistId)
+  if ($artists | is-empty) {
+    {method: "none", album: null, artists: []}
+  } else {
+    {method: "split", album: null, artists: $artists}
+  }
+}
+
+# First lookup result whose normalized name equals `norm`, or null.
+def exact-artist [results: list<any>, norm: string]: nothing -> any {
+  $results | where {|r| (normalize-name ($r | get -o artistName | default "")) == $norm } | get -o 0
+}
+
 def lidarr-key [host: string]: nothing -> any {
   let src = "/data/apps/lidarr/config.xml"
   let res = (^ssh -o ConnectTimeout=10 $host $"cat ($src)" | complete)

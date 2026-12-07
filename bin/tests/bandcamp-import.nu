@@ -1,0 +1,89 @@
+#!/usr/bin/env nu
+# Exercises the pure resolution helpers in bandcamp-import.nu. Lookup results
+# are canned closures, so nothing here touches Lidarr or the network.
+#
+#   nu bin/tests/bandcamp-import.nu
+use std/assert
+
+let script = ($env.CURRENT_FILE | path dirname | path dirname | path join bandcamp-import.nu)
+
+# Sourcing defines `main` without running it, so each expression sees the
+# script's private helpers.
+def call [expr: string]: nothing -> any {
+  ^nu -c $"source '($script)'; ($expr) | to nuon" | from nuon
+}
+
+def names [res: record]: nothing -> list<string> {
+  $res.artists | get artistName
+}
+
+print "normalize-name collapses punctuation runs and whitespace"
+assert equal (call 'normalize-name "Sylvia Meyer &  Lila Tirando a Violeta"') "sylvia meyer lila tirando a violeta"
+
+print "normalize-name ignores trailing punctuation and keeps non-Latin letters"
+assert equal (call 'normalize-name "WHY?"') (call 'normalize-name "WHY!"')
+assert equal (call 'normalize-name "Молчат Дома"') "молчат дома"
+
+print "credit-groupings lists longest runs first, then left to right, without the whole credit"
+assert equal (call 'credit-groupings "A & B, C"') ["A & B" "B, C" "A" "B" "C"]
+
+print "credit-groupings never splits inside a word"
+assert equal (call 'credit-groupings "Xiu Xiu"') []
+assert equal (call 'credit-groupings "Andrew Bird"') []
+
+print "credit-groupings treats separators case-insensitively and x only as a standalone word"
+assert equal (call 'credit-groupings "A X B"') ["A" "B"]
+assert equal (call 'credit-groupings "A FEAT. B"') ["A" "B"]
+
+let none_fx = '{|term| [] }'
+
+print "an album match yields that album and its artist"
+let album_fx = '{|term| {"Howie Lee BANKERS": [{title: "Bankers", artist: {artistName: "Howie Lee", foreignArtistId: "hl"}}]} | get -o $term | default [] }'
+let res = (call $"resolve-release 'Howie Lee' 'BANKERS' ($album_fx) ($none_fx)")
+assert equal $res.method "album"
+assert equal (names $res) ["Howie Lee"]
+assert equal $res.album.title "Bankers"
+
+print "an album whose title differs is rejected and the credit falls through to the artist"
+let album_fx = '{|term| {"Sun Dew Gold Sun, Dew, Gold Arise (Part 1)": [{title: "Sun Dew Gold", artist: {artistName: "Sun Dew Gold", foreignArtistId: "sdg"}}]} | get -o $term | default [] }'
+let artist_fx = '{|term| {"Sun Dew Gold": [{artistName: "Sun Dew Gold", foreignArtistId: "sdg"}]} | get -o $term | default [] }'
+let res = (call $"resolve-release 'Sun Dew Gold' 'Sun, Dew, Gold Arise \(Part 1\)' ($album_fx) ($artist_fx)")
+assert equal $res.method "artist"
+assert equal $res.album null
+
+print "an album by an artist absent from the credit is rejected"
+let album_fx = '{|term| {"Howie Lee BANKERS": [{title: "Bankers", artist: {artistName: "Someone Else", foreignArtistId: "se"}}]} | get -o $term | default [] }'
+let res = (call $"resolve-release 'Howie Lee' 'BANKERS' ($album_fx) ($none_fx)")
+assert equal $res.method "none"
+
+print "the whole credit matches exactly before any split is tried"
+let artist_fx = '{|term| {"Echo & the Bunnymen": [{artistName: "Echo & the Bunnymen", foreignArtistId: "eb"}], "Echo": [{artistName: "Echo", foreignArtistId: "e"}]} | get -o $term | default [] }'
+let res = (call $"resolve-release 'Echo & the Bunnymen' 'Ocean Rain' ($none_fx) ($artist_fx)")
+assert equal $res.method "artist"
+assert equal (names $res) ["Echo & the Bunnymen"]
+assert equal $res.album null
+
+print "a collaboration splits into its parts in credit order"
+let artist_fx = '{|term| {"Sylvia Meyer": [{artistName: "Sylvia Meyer", foreignArtistId: "sm"}], "Lila Tirando a Violeta": [{artistName: "Lila Tirando a Violeta", foreignArtistId: "ltv"}]} | get -o $term | default [] }'
+let res = (call $"resolve-release 'Sylvia Meyer &  Lila Tirando a Violeta' 'Cierra los Ojos' ($none_fx) ($artist_fx)")
+assert equal $res.method "split"
+assert equal (names $res) ["Sylvia Meyer" "Lila Tirando a Violeta"]
+
+print "an accepted grouping excludes the shorter groupings that overlap it"
+let artist_fx = '{|term| {"Hall & Oates": [{artistName: "Hall & Oates", foreignArtistId: "ho"}], "Hall": [{artistName: "Hall", foreignArtistId: "h"}], "Someone": [{artistName: "Someone", foreignArtistId: "s"}]} | get -o $term | default [] }'
+let res = (call $"resolve-release 'Hall & Oates & Someone' 'X' ($none_fx) ($artist_fx)")
+assert equal $res.method "split"
+assert equal (names $res) ["Hall & Oates" "Someone"]
+
+print "a part is accepted only on an exact normalized match"
+let artist_fx = '{|term| {"Lila": [{artistName: "Lila Downs", foreignArtistId: "ld"}]} | get -o $term | default [] }'
+let res = (call $"resolve-release 'Lila & Pat' 'X' ($none_fx) ($artist_fx)")
+assert equal $res.method "none"
+
+print "no match returns none with no artists"
+let res = (call $"resolve-release 'Nobody' 'Nothing' ($none_fx) ($none_fx)")
+assert equal $res.method "none"
+assert equal $res.artists []
+assert equal $res.album null
+
+print "all tests passed"
