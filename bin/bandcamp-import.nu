@@ -37,6 +37,11 @@
 # <watch>/failed. See "main batch" at the bottom for the path-unit contract.
 #   nu bin/bandcamp-import.nu batch /data/import/bandcamp
 #
+# `resolve` is a read-only check, run on atlas: it shows which MusicBrainz
+# artists a credit and album would be filed under and whether Lidarr already
+# has them.
+#   nu bin/bandcamp-import.nu resolve "Howie Lee" "Sun, Dew, Gold Arise (Part 1)"
+#
 # Requires locally: unzip, rsync, ffprobe (ffmpeg). If missing:
 #   nix shell nixpkgs#unzip nixpkgs#rsync nixpkgs#ffmpeg
 #
@@ -332,22 +337,137 @@ def lidarr-post [base: string, key: string, path: string, body: any]: nothing ->
   http post --content-type application/json --headers ["X-Api-Key" $key] $"($base)/api/v1($path)" $body
 }
 
-# Resolve the root folder / profile ids the add-artist call needs. Null on any
-# API failure so callers degrade to Navidrome-only placement.
-def lidarr-context [url: string, key: string]: nothing -> any {
+# Resolve the root folder / profile ids the add-artist call needs, and carry
+# the host<->container path pairs that to-container/to-host translate. The
+# metadata profile is matched by exact name: a wrong profile would silently
+# change which albums Lidarr keeps for every artist added. Null on any API
+# failure or a missing profile, so callers degrade to Navidrome-only placement.
+def lidarr-context [
+  url: string
+  key: string
+  profile: string
+  music_root: string
+  watch_dir: string
+  staging_path: string
+]: nothing -> any {
   try {
+    let profiles = (lidarr-get $url $key "/metadataprofile")
+    let hit = ($profiles | where name == $profile | get -o 0)
+    if $hit == null {
+      print -e $"⚠ Lidarr metadata profile '($profile)' not found; available: ($profiles | get name | str join ', ')"
+      return null
+    }
     let ctx = {
+      url: $url
       key: $key
       root: (lidarr-get $url $key "/rootfolder" | first | get path)
       qid: (lidarr-get $url $key "/qualityprofile" | first | get id)
-      mid: (lidarr-get $url $key "/metadataprofile" | first | get id)
+      mid: $hit.id
+      music_root: $music_root
+      watch_dir: $watch_dir
+      staging_path: $staging_path
     }
-    dbg $"Lidarr context: root ($ctx.root), quality ($ctx.qid), metadata ($ctx.mid)"
+    dbg $"Lidarr context: root ($ctx.root), quality ($ctx.qid), metadata ($ctx.mid) \(($profile)\)"
     $ctx
   } catch {|e|
     dbg $"Lidarr preflight error: ($e.msg)"
     null
   }
+}
+
+# Re-root `path` from under `from` to under `to`; null when it is elsewhere or
+# `from` is empty (a context built without a watch dir).
+def swap-prefix [path: string, from: string, to: string]: nothing -> any {
+  let base = ($from | str trim -r -c '/')
+  if $base == "" { return null }
+  if $path == $base {
+    $to
+  } else if ($path | str starts-with $"($base)/") {
+    ($to | str trim -r -c '/') + ($path | str substring ($base | str length)..)
+  } else {
+    null
+  }
+}
+
+# Lidarr runs in a container, so it sees the watch dir and music root under
+# different paths than this script does.
+def to-container [ctx: record, host_path: string]: nothing -> string {
+  let hit = (
+    [{from: $ctx.watch_dir, to: $ctx.staging_path} {from: $ctx.music_root, to: $ctx.root}]
+    | each {|p| swap-prefix $host_path $p.from $p.to }
+    | compact
+    | get -o 0
+  )
+  if $hit == null { error make {msg: $"($host_path) is under neither the watch dir nor the music root"} }
+  $hit
+}
+
+def to-host [ctx: record, container_path: string]: nothing -> string {
+  let hit = (
+    [{from: $ctx.staging_path, to: $ctx.watch_dir} {from: $ctx.root, to: $ctx.music_root}]
+    | each {|p| swap-prefix $container_path $p.from $p.to }
+    | compact
+    | get -o 0
+  )
+  if $hit == null { error make {msg: $"($container_path) is under neither the staging path nor the Lidarr root"} }
+  $hit
+}
+
+# The HTTP lookups resolve-release takes: each returns Lidarr's raw results.
+def lidarr-lookups [ctx: record]: nothing -> record<album: closure, artist: closure> {
+  {
+    album: {|term| lidarr-get $ctx.url $ctx.key $"/album/lookup?(({term: $term} | url build-query))" }
+    artist: {|term| lidarr-get $ctx.url $ctx.key $"/artist/lookup?(({term: $term} | url build-query))" }
+  }
+}
+
+# Poll a command until it reaches a terminal state or `timeout` passes. A
+# "completed" command can still have done nothing, so callers check `result`.
+def lidarr-wait [ctx: record, id: int, timeout: duration]: nothing -> record<status: string, result: string> {
+  let deadline = ((date now) + $timeout)
+  mut cmd = (lidarr-get $ctx.url $ctx.key $"/command/($id)")
+  while $cmd.status not-in [completed failed aborted cancelled orphaned] {
+    if (date now) >= $deadline { return {status: "timeout", result: ""} }
+    sleep 2sec
+    $cmd = (lidarr-get $ctx.url $ctx.key $"/command/($id)")
+  }
+  {status: $cmd.status, result: ($cmd | get -o result | default "")}
+}
+
+# Add the lookup candidate unmonitored unless its MusicBrainz id is already in
+# the catalog (existing artists are never modified), then refresh it so its
+# albums exist. A refresh that outlasts the wait is not an error; the caller
+# just may not find the album yet.
+def lidarr-ensure-artist [ctx: record, cand: record]: nothing -> record<artist: record, added: bool> {
+  let existing = (lidarr-get $ctx.url $ctx.key "/artist" | where foreignArtistId == $cand.foreignArtistId | get -o 0)
+  let artist = (if $existing != null {
+    dbg $"already in Lidarr as artist id ($existing.id)"
+    $existing
+  } else {
+    let body = ($cand | merge {
+      qualityProfileId: $ctx.qid
+      metadataProfileId: $ctx.mid
+      rootFolderPath: $ctx.root
+      monitored: false
+      addOptions: { monitor: "none", searchForMissingAlbums: false }
+    })
+    dbg $"adding artist '($cand.artistName)'"
+    lidarr-post $ctx.url $ctx.key "/artist" $body
+  })
+
+  dbg $"RefreshArtist artist id ($artist.id)"
+  let cmd = (lidarr-post $ctx.url $ctx.key "/command" { name: "RefreshArtist", artistId: $artist.id })
+  let done = (lidarr-wait $ctx $cmd.id 5min)
+  dbg $"RefreshArtist finished: ($done.status) ($done.result)"
+  {artist: $artist, added: ($existing == null)}
+}
+
+# The library album with this MusicBrainz release-group id, or null if the
+# artist's refresh hasn't produced it (or the metadata profile filtered it).
+def lidarr-library-album [ctx: record, artist_id: int, foreign_album_id: string]: nothing -> any {
+  lidarr-get $ctx.url $ctx.key $"/album?artistId=($artist_id)"
+  | where foreignAlbumId == $foreign_album_id
+  | get -o 0
 }
 
 # Ensure the artist exists in Lidarr's catalog, then trigger a disk scan that
@@ -394,6 +514,7 @@ def main [
   input_dir: path = "."        # directory of Bandcamp .zip files
   --host: string = "atlas"     # ssh target (also the Lidarr host)
   --lidarr-url: string = "http://atlas:8686"
+  --lidarr-metadata-profile: string = "Studio Albums + EPs + Singles"
   --music-root: string = "/data/music"
   --dry-run                    # preview the plan, transfer nothing
   --no-lidarr                  # skip Lidarr; just place files for Navidrome
@@ -463,7 +584,7 @@ def main [
       print -e $"(ansi yellow)⚠ couldn't read Lidarr API key from ($host); registering nothing.(ansi reset)"
       null
     } else {
-      let ctx = (lidarr-context $lidarr_url $key)
+      let ctx = (lidarr-context $lidarr_url $key $lidarr_metadata_profile $music_root "" "")
       if $ctx == null {
         print -e $"(ansi yellow)⚠ Lidarr API at ($lidarr_url) unreachable; registering nothing.(ansi reset)"
       }
@@ -678,6 +799,8 @@ def "main batch" [
   --music-root: string = "/data/music"
   --lidarr-url: string = "http://127.0.0.1:8686"
   --lidarr-config: string = "/data/apps/lidarr/config.xml"  # local config.xml holding the API key
+  --lidarr-metadata-profile: string = "Studio Albums + EPs + Singles"  # profile new artists are added with, by name
+  --lidarr-staging-path: string = "/downloads/bandcamp"  # where Lidarr sees the watch dir
   --no-lidarr                    # skip Lidarr; just place files for Navidrome
   --settle-seconds: int = 60     # a zip is safe to touch once its mtime is at least this old
   --max-wait-seconds: int = 900  # stop waiting for unsettled zips after this long
@@ -705,7 +828,7 @@ def "main batch" [
       null
     } else {
       dbg $"API key read from ($lidarr_config): length ($key | str length)"
-      let ctx = (lidarr-context $lidarr_url $key)
+      let ctx = (lidarr-context $lidarr_url $key $lidarr_metadata_profile $music_root $watch_dir $lidarr_staging_path)
       if $ctx == null {
         print -e $"⚠ Lidarr API at ($lidarr_url) unreachable; importing without Lidarr registration."
       }
@@ -799,4 +922,50 @@ def "main batch" [
   }
   print $"✓ ($ok_count) imported, ($failed_count) quarantined."
   if $failed_count > 0 or $stuck { exit 1 }
+}
+
+# --- resolve (read-only diagnostic) -------------------------------------------
+
+# Show which MusicBrainz artists a purchase would be filed under and whether
+# each is already in Lidarr. Only GETs are issued, so it is safe to run against
+# the live instance.
+def "main resolve" [
+  credit: string                 # artist credit as Bandcamp shows it
+  album: string
+  --lidarr-url: string = "http://127.0.0.1:8686"
+  --lidarr-config: string = "/data/apps/lidarr/config.xml"  # local config.xml holding the API key
+  --lidarr-metadata-profile: string = "Studio Albums + EPs + Singles"
+] {
+  if not ($lidarr_config | path exists) {
+    print -e $"⚠ ($lidarr_config) not found."
+    exit 1
+  }
+  let key = (parse-api-key (open --raw $lidarr_config))
+  if $key == null {
+    print -e $"⚠ no ApiKey in ($lidarr_config)."
+    exit 1
+  }
+  let ctx = (lidarr-context $lidarr_url $key $lidarr_metadata_profile "" "" "")
+  if $ctx == null {
+    print -e $"⚠ Lidarr at ($lidarr_url) unavailable \(unreachable or metadata profile missing\)."
+    exit 1
+  }
+
+  let lookups = (lidarr-lookups $ctx)
+  let res = (resolve-release $credit $album $lookups.album $lookups.artist)
+  let catalog = (lidarr-get $ctx.url $ctx.key "/artist")
+  let report = {
+    method: $res.method
+    album: ($res.album | if $in == null { null } else { select title foreignAlbumId albumType releaseDate })
+    artists: ($res.artists | each {|a|
+      let known = ($catalog | where foreignArtistId == $a.foreignArtistId | get -o 0)
+      {
+        artistName: $a.artistName
+        foreignArtistId: $a.foreignArtistId
+        in_lidarr: ($known != null)
+        lidarr_id: ($known | get -o id)
+      }
+    })
+  }
+  print ($report | table --expand)
 }

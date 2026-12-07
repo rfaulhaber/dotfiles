@@ -13,6 +13,11 @@ def call [expr: string]: nothing -> any {
   ^nu -c $"source '($script)'; ($expr) | to nuon" | from nuon
 }
 
+# Whether the expression errors; `complete` keeps the child's stderr off the test output.
+def fails [expr: string]: nothing -> bool {
+  (^nu -c $"source '($script)'; ($expr)" | complete).exit_code != 0
+}
+
 def names [res: record]: nothing -> list<string> {
   $res.artists | get artistName
 }
@@ -97,5 +102,17 @@ let res = (call $"resolve-release 'Nobody' 'Nothing' ($none_fx) ($none_fx)")
 assert equal $res.method "none"
 assert equal $res.artists []
 assert equal $res.album null
+
+let path_ctx = "{root: '/music', music_root: '/data/music', watch_dir: '/data/import/bandcamp', staging_path: '/downloads/bandcamp'}"
+
+print "to-container and to-host swap the watch dir and music root prefixes"
+assert equal (call $"to-container ($path_ctx) '/data/import/bandcamp/.work/x/a.flac'") "/downloads/bandcamp/.work/x/a.flac"
+assert equal (call $"to-container ($path_ctx) '/data/music/Artist/Album'") "/music/Artist/Album"
+assert equal (call $"to-host ($path_ctx) '/music/Artist/Album'") "/data/music/Artist/Album"
+assert equal (call $"to-host ($path_ctx) '/downloads/bandcamp'") "/data/import/bandcamp"
+
+print "path translation matches whole components and errors outside both roots"
+assert (fails $"to-container ($path_ctx) '/data/musicbox/x'")
+assert (fails "to-container {root: '/music', music_root: '/data/music', watch_dir: '', staging_path: ''} '/tmp/x'")
 
 print "all tests passed"
