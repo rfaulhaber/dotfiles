@@ -199,11 +199,12 @@ in {
     network_poll_seconds = 1.0;
   };
 
+  control_center.hidden_tabs = ["monitor" "power"];
+
   control_center.shortcuts = let
     mkShortcut = type: {inherit type;};
     shortcuts =
       [
-        "bluetooth"
         "nightlight"
         "clipboard"
       ]
