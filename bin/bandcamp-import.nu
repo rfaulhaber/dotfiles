@@ -424,15 +424,24 @@ def lidarr-lookups [ctx: record]: nothing -> record<album: closure, artist: clos
 
 # Poll a command until it reaches a terminal state or `timeout` passes. A
 # "completed" command can still have done nothing, so callers check `result`.
-def lidarr-wait [ctx: record, id: int, timeout: duration]: nothing -> record<status: string, result: string> {
+# A failed poll is retried until the deadline, since the command keeps running
+# regardless; this never throws, and a deadline passing yields "timeout".
+# `poll` replaces the HTTP lookup of a command by id.
+def lidarr-wait [ctx: record, id: int, timeout: duration, --poll: closure]: nothing -> record<status: string, result: string> {
+  let poll = (if $poll == null { {|id| lidarr-get $ctx.url $ctx.key $"/command/($id)" --max-time 30sec } } else { $poll })
   let deadline = ((date now) + $timeout)
-  mut cmd = (lidarr-get $ctx.url $ctx.key $"/command/($id)" --max-time 30sec)
-  while $cmd.status not-in [completed failed aborted cancelled orphaned] {
-    if (date now) >= $deadline { return {status: "timeout", result: ""} }
-    sleep 2sec
-    $cmd = (lidarr-get $ctx.url $ctx.key $"/command/($id)" --max-time 30sec)
+  mut done: any = null
+  while $done == null {
+    let cmd = (try { do $poll $id } catch {|e| dbg $"command poll error: ($e.msg)"; null })
+    if $cmd != null and ($cmd | get -o status) in [completed failed aborted cancelled orphaned] {
+      $done = {status: $cmd.status, result: ($cmd | get -o result | default "")}
+    } else if (date now) >= $deadline {
+      $done = {status: "timeout", result: ""}
+    } else {
+      sleep 2sec
+    }
   }
-  {status: $cmd.status, result: ($cmd | get -o result | default "")}
+  $done
 }
 
 # Add the lookup candidate unmonitored unless its MusicBrainz id is already in
@@ -493,18 +502,42 @@ def partition-import-items [items: list<any>, album_id: int]: nothing -> record<
   }
 }
 
+# The HTTP calls lidarr-import-release makes, as closures so its control flow
+# can be exercised without a server.
+def lidarr-api [ctx: record]: nothing -> record<get: closure, post: closure, wait: closure> {
+  {
+    get: {|path, max_time| lidarr-get $ctx.url $ctx.key $path --max-time $max_time }
+    post: {|path, body, max_time| lidarr-post $ctx.url $ctx.key $path $body --max-time $max_time }
+    wait: {|id, timeout| lidarr-wait $ctx $id $timeout }
+  }
+}
+
 # Hand a staged album folder to Lidarr's ManualImport, forcing every file onto
 # `album_id` so a mis-tagged file cannot pull the import to another album. The
 # command imports exactly the ids it is given with no specification checks, so
 # the identification pass is the only gate. Never throws: an HTTP error or a
 # failed command comes back in `reasons` so the caller can fall back to
 # placement. `imported` counts moved files by their absence from staging, which
-# stays correct if the command timed out part-way.
-def lidarr-import-release [ctx: record, staged: string, artist_id: int, album_id: int]: nothing -> record<imported: int, reasons: list<string>> {
-  try {
+# stays correct if the command timed out part-way or its POST errored.
+#
+# `settled` is false when the command may still be running: its POST errored
+# (Lidarr may have accepted it anyway) or the wait timed out. Callers must not
+# touch the staged files then, because Lidarr may still be moving them. It is
+# true when no command was posted, or when one was observed to finish.
+# `api` replaces the HTTP calls.
+def lidarr-import-release [
+  ctx: record
+  staged: string
+  artist_id: int
+  album_id: int
+  --api: record<get: closure, post: closure, wait: closure>
+]: nothing -> record<imported: int, reasons: list<string>, settled: bool> {
+  let api = (if $api == null { lidarr-api $ctx } else { $api })
+
+  let plan = (try {
     let query = ({folder: (to-container $ctx $staged), artistId: $artist_id, filterExistingFiles: false} | url build-query)
-    let found = (lidarr-get $ctx.url $ctx.key $"/manualimport?($query)" --max-time 2min)
-    if ($found | is-empty) { return {imported: 0, reasons: ["Lidarr found no importable files in the staged folder"]} }
+    let found = (do $api.get $"/manualimport?($query)" 2min)
+    if ($found | is-empty) { return {imported: 0, reasons: ["Lidarr found no importable files in the staged folder"], settled: true} }
 
     let update = (
       $found
@@ -513,74 +546,51 @@ def lidarr-import-release [ctx: record, staged: string, artist_id: int, album_id
         | compact -e albumReleaseId
       }
     )
-    let items = (lidarr-post $ctx.url $ctx.key "/manualimport" $update --max-time 2min)
-    let parts = (partition-import-items $items $album_id)
+    let parts = (partition-import-items (do $api.post "/manualimport" $update 2min) $album_id)
 
-    mut reasons = ($parts.leave | each {|i| $i | get -o rejections | default [] | get reason } | flatten | uniq)
-    if ($parts.take | is-empty) {
-      if ($reasons | is-empty) { $reasons = ["Lidarr matched no tracks to the album"] }
-      return {imported: 0, reasons: $reasons}
-    }
+    # The host paths are fixed before the command is posted so the moved count
+    # survives anything that goes wrong afterwards.
+    let located = ($parts.take | each {|i| {item: $i, host: (try { to-host $ctx $i.path } catch { null })} })
+    let stray = ($located | where host == null | get item)
+    let take = ($located | where host != null)
+    let leave = ($parts.leave ++ $stray)
 
-    let files = (
-      $parts.take
-      | each {|i|
+    mut reasons = ($leave | each {|i| $i | get -o rejections | default [] | get reason } | flatten | uniq)
+    if ($stray | is-not-empty) { $reasons = ($reasons | append "Lidarr reported paths outside the staging folder") }
+    if ($take | is-empty) and ($reasons | is-empty) { $reasons = ["Lidarr matched no tracks to the album"] }
+
+    {
+      files: ($take | each {|t|
+        let i = $t.item
         {path: $i.path, artistId: $artist_id, albumId: $album_id, albumReleaseId: ($i | get -o albumReleaseId), trackIds: ($i.tracks | get id), quality: $i.quality, indexerFlags: 0, disableReleaseSwitching: false}
         | compact -e albumReleaseId
-      }
-    )
-    dbg $"ManualImport ($files | length) file\(s\) onto album id ($album_id)"
-    let cmd = (lidarr-post $ctx.url $ctx.key "/command" {name: "ManualImport", importMode: "Move", replaceExistingFiles: false, files: $files} --max-time 30sec)
-    let done = (lidarr-wait $ctx $cmd.id 10min)
-    if $done.status != "completed" or $done.result != "successful" {
-      $reasons = ($reasons | append $"import command ($done.status)/($done.result)")
+      })
+      hosts: ($take | get host)
+      reasons: $reasons
     }
-
-    let imported = ($parts.take | where {|i| not ((to-host $ctx $i.path) | path exists) } | length)
-    {imported: $imported, reasons: $reasons}
   } catch {|e|
     dbg $"lidarr-import-release error: ($e.msg)"
-    {imported: 0, reasons: [$"Lidarr import failed: ($e.msg)"]}
-  }
-}
+    {files: [], hosts: [], reasons: [$"Lidarr import failed: ($e.msg)"]}
+  })
+  if ($plan.files | is-empty) { return {imported: 0, reasons: $plan.reasons, settled: true} }
 
-# Ensure the artist exists in Lidarr's catalog, then trigger a disk scan that
-# links the just-placed files. Returns a status record; never throws.
-def lidarr-register [base: string, key: string, root: string, qid: int, mid: int, name: string]: nothing -> record {
-  try {
-    let lookup = (lidarr-get $base $key $"/artist/lookup?(({term: $name} | url build-query))")
-    dbg $"lookup '($name)' -> ($lookup | length) candidate\(s\)"
-    if ($lookup | is-empty) { return {status: "no-match", detail: $name} }
-
-    let cand = ($lookup | first)
-    let fid = $cand.foreignArtistId
-    dbg $"top candidate: '($cand.artistName)' mbid ($fid)"
-    let existing = (lidarr-get $base $key "/artist" | where foreignArtistId == $fid)
-
-    let artist = (if ($existing | is-not-empty) {
-      dbg $"already in Lidarr as artist id ($existing | first | get id)"
-      $existing | first
-    } else {
-      let body = ($cand | merge {
-        qualityProfileId: $qid
-        metadataProfileId: $mid
-        rootFolderPath: $root
-        monitored: false
-        addOptions: { monitor: "none", searchForMissingAlbums: false }
-      })
-      dbg $"adding artist '($cand.artistName)' \(root ($root), quality ($qid), metadata ($mid)\)"
-      lidarr-post $base $key "/artist" $body
-    })
-
-    dbg $"RefreshArtist artist id ($artist.id)"
-    lidarr-post $base $key "/command" { name: "RefreshArtist", artistId: $artist.id } | ignore
+  dbg $"ManualImport ($plan.files | length) file\(s\) onto album id ($album_id)"
+  let run = (try {
+    let cmd = (do $api.post "/command" {name: "ManualImport", importMode: "Move", replaceExistingFiles: false, files: $plan.files} 30sec)
+    let done = (do $api.wait $cmd.id 10min)
     {
-      status: (if ($existing | is-not-empty) { "exists" } else { "added" })
-      detail: $artist.artistName
+      settled: ($done.status != "timeout")
+      reasons: (if $done.status == "completed" and $done.result == "successful" { [] } else { [$"import command ($done.status)/($done.result)"] })
     }
   } catch {|e|
-    dbg $"lidarr-register error: ($e.msg)"
-    { status: "error", detail: ($e.msg | str substring 0..80) }
+    dbg $"lidarr-import-release command error: ($e.msg)"
+    {settled: false, reasons: [$"Lidarr import command failed: ($e.msg)"]}
+  })
+
+  {
+    imported: ($plan.hosts | where {|h| not ($h | path exists) } | length)
+    reasons: ($plan.reasons ++ $run.reasons)
+    settled: $run.settled
   }
 }
 

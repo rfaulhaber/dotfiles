@@ -135,4 +135,47 @@ let res = (call $"partition-import-items ($items) 5")
 assert equal ($res.take | get path) ["a"]
 assert equal ($res.leave | get path) ["b" "c" "d"]
 
+print "lidarr-wait keeps polling through a failed poll"
+let state = (mktemp)
+"0" | save -f $state
+let poll = $"{|id| let n = \(open '($state)' | into int\); \($n + 1\) | save -f '($state)'; if $n == 0 { error make {msg: 'boom'} } else { {status: 'completed', result: 'successful'} } }"
+let res = (call $"lidarr-wait {} 7 1min --poll ($poll)")
+assert equal $res {status: "completed", result: "successful"}
+rm $state
+
+print "lidarr-wait reports a timeout instead of throwing when every poll fails"
+let res = (call "lidarr-wait {} 7 1ms --poll {|id| error make {msg: 'boom'} }")
+assert equal $res.status "timeout"
+
+let staged_dir = (mktemp -d)
+let ictx = $"{url: '', key: '', root: '/music', music_root: '/data/music', watch_dir: '($staged_dir)', staging_path: '/dl'}"
+let two_items = $"{|path, t| [{id: 1, path: '/dl/a.flac', album: {id: 5}, tracks: [{id: 1}], quality: {q: 1}, rejections: []}, {id: 2, path: '/dl/b.flac', album: {id: 5}, tracks: [{id: 2}], quality: {q: 1}, rejections: []}] }"
+let echo_then = '{|path, body, t| if $path == "/manualimport" { $body | each {|b| {id: $b.id, path: $b.path, album: {id: $b.albumId}, tracks: [{id: $b.id}], quality: $b.quality, rejections: []} } } else { CMD } }'
+
+print "lidarr-import-release reports unsettled when the command POST errors, and still counts moved files"
+touch $"($staged_dir)/a.flac" $"($staged_dir)/b.flac"
+rm $"($staged_dir)/b.flac"
+let post = ($echo_then | str replace CMD 'error make {msg: "boom"}')
+let res = (call $"lidarr-import-release ($ictx) '($staged_dir)' 3 5 --api {get: ($two_items), post: ($post), wait: {|id, t| {status: 'timeout', result: ''} }}")
+assert equal $res.settled false
+assert equal $res.imported 1
+assert ($res.reasons | any {|r| $r | str contains "boom" })
+
+print "lidarr-import-release leaves a path outside the staging folder unimported and settles"
+touch $"($staged_dir)/a.flac"
+let stray_items = $"{|path, t| [{id: 1, path: '/dl/a.flac', album: {id: 5}, tracks: [{id: 1}], quality: {q: 1}, rejections: []}, {id: 2, path: '/elsewhere/b.flac', album: {id: 5}, tracks: [{id: 2}], quality: {q: 1}, rejections: []}] }"
+let post = ($echo_then | str replace CMD '{id: 7}')
+let wait = $"{|id, t| rm '($staged_dir)/a.flac'; {status: 'completed', result: 'successful'} }"
+let res = (call $"lidarr-import-release ($ictx) '($staged_dir)' 3 5 --api {get: ($stray_items), post: ($post), wait: ($wait)}")
+assert equal $res.settled true
+assert equal $res.imported 1
+assert ($res.reasons | any {|r| $r | str contains "outside the staging folder" })
+
+print "lidarr-import-release settles with imported 0 when nothing is posted"
+let post = ($echo_then | str replace CMD '{id: 7}')
+let res = (call $"lidarr-import-release ($ictx) '($staged_dir)' 3 5 --api {get: {|path, t| [] }, post: ($post), wait: {|id, t| {status: 'completed', result: 'successful'} }}")
+assert equal $res.settled true
+assert equal $res.imported 0
+rm -r $staged_dir
+
 print "all tests passed"
