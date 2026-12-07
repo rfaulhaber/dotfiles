@@ -594,6 +594,46 @@ def lidarr-import-release [
   }
 }
 
+# Ensure the artist exists in Lidarr's catalog, then trigger a disk scan that
+# links the just-placed files. Returns a status record; never throws.
+def lidarr-register [base: string, key: string, root: string, qid: int, mid: int, name: string]: nothing -> record {
+  try {
+    let lookup = (lidarr-get $base $key $"/artist/lookup?(({term: $name} | url build-query))")
+    dbg $"lookup '($name)' -> ($lookup | length) candidate\(s\)"
+    if ($lookup | is-empty) { return {status: "no-match", detail: $name} }
+
+    let cand = ($lookup | first)
+    let fid = $cand.foreignArtistId
+    dbg $"top candidate: '($cand.artistName)' mbid ($fid)"
+    let existing = (lidarr-get $base $key "/artist" | where foreignArtistId == $fid)
+
+    let artist = (if ($existing | is-not-empty) {
+      dbg $"already in Lidarr as artist id ($existing | first | get id)"
+      $existing | first
+    } else {
+      let body = ($cand | merge {
+        qualityProfileId: $qid
+        metadataProfileId: $mid
+        rootFolderPath: $root
+        monitored: false
+        addOptions: { monitor: "none", searchForMissingAlbums: false }
+      })
+      dbg $"adding artist '($cand.artistName)' \(root ($root), quality ($qid), metadata ($mid)\)"
+      lidarr-post $base $key "/artist" $body
+    })
+
+    dbg $"RefreshArtist artist id ($artist.id)"
+    lidarr-post $base $key "/command" { name: "RefreshArtist", artistId: $artist.id } | ignore
+    {
+      status: (if ($existing | is-not-empty) { "exists" } else { "added" })
+      detail: $artist.artistName
+    }
+  } catch {|e|
+    dbg $"lidarr-register error: ($e.msg)"
+    { status: "error", detail: ($e.msg | str substring 0..80) }
+  }
+}
+
 def main [
   input_dir: path = "."        # directory of Bandcamp .zip files
   --host: string = "atlas"     # ssh target (also the Lidarr host)
