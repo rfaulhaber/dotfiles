@@ -174,6 +174,7 @@
             music = "/data/music";
             "downloads/transmission" = "/data/transmission";
             "downloads/slskd" = "/data/slskd";
+            "downloads/bandcamp" = config.modules.services.bandcamp-import.watchDir;
           };
         };
 

@@ -97,6 +97,16 @@ in {
         type = types.str;
         default = "/data/apps/lidarr/config.xml";
       };
+      metadataProfile = mkOption {
+        description = "Name of the Lidarr metadata profile new artists are added with.";
+        type = types.str;
+        default = "Studio Albums + EPs + Singles";
+      };
+      stagingPath = mkOption {
+        description = "watchDir as the Lidarr container sees it; must match the container's mount of watchDir.";
+        type = types.str;
+        default = "/downloads/bandcamp";
+      };
     };
   };
 
@@ -143,7 +153,16 @@ in {
         [cfg.watchDir "--music-root" cfg.musicRoot "--settle-seconds" (toString cfg.settleSeconds)]
         ++ (
           if cfg.lidarr.enable
-          then ["--lidarr-url" cfg.lidarr.url "--lidarr-config" cfg.lidarr.configXml]
+          then [
+            "--lidarr-url"
+            cfg.lidarr.url
+            "--lidarr-config"
+            cfg.lidarr.configXml
+            "--lidarr-metadata-profile"
+            cfg.lidarr.metadataProfile
+            "--lidarr-staging-path"
+            cfg.lidarr.stagingPath
+          ]
           else ["--no-lidarr"]
         );
     in {
