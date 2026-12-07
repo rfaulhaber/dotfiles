@@ -543,6 +543,8 @@ def lidarr-library-album [ctx: record, artist_id: int, foreign_album_id: string]
   | get -o 0
 }
 
+# --- Filing a release (import decisions and placement) ------------------------
+
 # Whether the album the release resolved to made it into the library. Lookup
 # ignores the metadata profile but the library does not, so a missing library
 # album means the profile filtered its type out. `profile_name` may be "" when

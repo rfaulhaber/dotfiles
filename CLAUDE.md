@@ -142,7 +142,7 @@ Nushell scripts in `/bin/` for system tasks:
 - `open-zellij-workspace.nu` - Pick a project via `noctalia dmenu` and open it in a zellij session
 - `open-ssh-session.nu` - Pick a login host from `~/.ssh/config` via `noctalia dmenu` and open (or re-attach) an `ssh-<host>` zellij session running `ssh <host>`
 - `launch-executable.nu` - Pick an executable from PATH via `noctalia dmenu` and run it
-- `bandcamp-import.nu` - Import Bandcamp purchases into the atlas music library through Lidarr: album import when MusicBrainz matches the release, artist registration plus placement when only the artist matches, plain placement otherwise
+- `bandcamp-import.nu` - Import Bandcamp purchases into the atlas music library. Batch mode (the drop-directory service) files each release through Lidarr: album import when MusicBrainz matches the release, artist registration plus placement when only the artist matches, plain placement otherwise. The interactive mode only places files and registers the artists in Lidarr; `resolve` is a read-only check of how a credit would resolve
 - `build-fan-out.nu` - Build every host's toplevel in parallel
 - `nix-lines-history.nu` - Emit CSV of file line counts sampled across git history
 - `vpn.nu` - Switch NetworkManager VPN profiles (`status`, `up`, `down`, `toggle [name]`); packaged as `vpn` by `modules.services.airvpn`, default profile from `VPN_PROFILE`

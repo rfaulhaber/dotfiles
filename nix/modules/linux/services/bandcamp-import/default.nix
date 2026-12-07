@@ -83,7 +83,7 @@ in {
 
     lidarr = {
       enable = mkOption {
-        description = "Register imported artists in Lidarr (unmonitored) after placement.";
+        description = "File each release through Lidarr: import it onto its MusicBrainz album, or register its artists (unmonitored) and place the files under them. When disabled, files are only placed for Navidrome.";
         type = types.bool;
         default = true;
       };
