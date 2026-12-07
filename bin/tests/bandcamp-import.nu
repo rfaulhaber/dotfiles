@@ -221,6 +221,7 @@ let post = ($echo_then | str replace CMD 'error make {msg: "boom"}')
 let res = (call $"lidarr-import-release ($ictx) '($staged_dir)' 3 5 --api {get: ($two_items), post: ($post), wait: {|id, t| {status: 'timeout', result: ''} }}")
 assert equal $res.settled false
 assert equal $res.imported 1
+assert equal $res.error true
 assert ($res.reasons | any {|r| $r | str contains "boom" })
 
 print "lidarr-import-release leaves a path outside the staging folder unimported and settles"
@@ -231,6 +232,7 @@ let wait = $"{|id, t| rm '($staged_dir)/a.flac'; {status: 'completed', result: '
 let res = (call $"lidarr-import-release ($ictx) '($staged_dir)' 3 5 --api {get: ($stray_items), post: ($post), wait: ($wait)}")
 assert equal $res.settled true
 assert equal $res.imported 1
+assert equal $res.error false
 assert ($res.reasons | any {|r| $r | str contains "outside the staging folder" })
 
 print "lidarr-import-release settles with imported 0 when nothing is posted"
@@ -238,6 +240,36 @@ let post = ($echo_then | str replace CMD '{id: 7}')
 let res = (call $"lidarr-import-release ($ictx) '($staged_dir)' 3 5 --api {get: {|path, t| [] }, post: ($post), wait: {|id, t| {status: 'completed', result: 'successful'} }}")
 assert equal $res.settled true
 assert equal $res.imported 0
+assert equal $res.error false
+assert ($res.reasons | any {|r| $r | str contains "/dl" })
+
+print "lidarr-import-release reports an error when the identification call fails"
+let res = (call $"lidarr-import-release ($ictx) '($staged_dir)' 3 5 --api {get: {|path, t| error make {msg: 'down'} }, post: ($post), wait: {|id, t| {status: 'completed', result: 'successful'} }}")
+assert equal $res.settled true
+assert equal $res.error true
+assert ($res.reasons | any {|r| $r | str contains "down" })
+
+print "lidarr-import-release reports an error when the command ends failed, but not when it merely imports nothing"
+touch $"($staged_dir)/a.flac"
+let one_item = $"{|path, t| [{id: 1, path: '/dl/a.flac', album: {id: 5}, tracks: [{id: 1}], quality: {q: 1}, rejections: []}] }"
+let res = (call $"lidarr-import-release ($ictx) '($staged_dir)' 3 5 --api {get: ($one_item), post: ($post), wait: {|id, t| {status: 'failed', result: ''} }}")
+assert equal $res.settled true
+assert equal $res.error true
+let res = (call $"lidarr-import-release ($ictx) '($staged_dir)' 3 5 --api {get: ($one_item), post: ($post), wait: {|id, t| {status: 'completed', result: 'unsuccessful'} }}")
+assert equal $res.settled true
+assert equal $res.error false
+
+print "lidarr-import-release leaves albumReleaseId out of the update and forwards the one Lidarr chose to the command"
+let capture = (mktemp -d)
+let release_items = $"{|path, t| [{id: 1, path: '/dl/a.flac', album: {id: 5}, albumReleaseId: 0, tracks: [{id: 1}], quality: {q: 1}, rejections: []}] }"
+let spy = $"{|path, body, t| if $path == '/manualimport' { $body | to json | save -f '($capture)/update.json'; $body | each {|b| {id: $b.id, path: $b.path, album: {id: $b.albumId}, albumReleaseId: 99, tracks: [{id: $b.id}], quality: $b.quality, rejections: []} } } else { $body | to json | save -f '($capture)/command.json'; {id: 7} } }"
+let wait = $"{|id, t| rm '($staged_dir)/a.flac'; {status: 'completed', result: 'successful'} }"
+let res = (call $"lidarr-import-release ($ictx) '($staged_dir)' 3 5 --api {get: ($release_items), post: ($spy), wait: ($wait)}")
+assert equal $res.imported 1
+let update = (open ($capture | path join update.json))
+assert equal ($update | columns | sort) [albumId artistId id path quality replaceExistingFiles]
+assert equal (open ($capture | path join command.json) | get files.0.albumReleaseId) 99
+rm -r $capture
 rm -r $staged_dir
 
 print "album-folder appends the year only when there is one"
@@ -249,13 +281,17 @@ assert equal (call "join-reasons ['a' '' 'b' 'a']") "a; b"
 assert equal (call "join-reasons ['' '']") ""
 
 print "import-outcome is lidarr-imported only when nothing was left in staging"
-let res = (call "import-outcome 3 false []")
+let res = (call "import-outcome 3 false false []")
 assert equal $res {status: "lidarr-imported", reason: ""}
-let res = (call "import-outcome 3 true ['bad quality']")
+let res = (call "import-outcome 3 true false ['bad quality']")
 assert equal $res.status "artist-only"
 assert ($res.reason | str contains "3 file")
 assert ($res.reason | str contains "bad quality")
-assert equal (call "import-outcome 0 true []") {status: "artist-only", reason: ""}
+assert equal (call "import-outcome 0 true false []") {status: "artist-only", reason: ""}
+
+print "import-outcome reports a failed Lidarr call as error whatever was left in staging"
+assert equal (call "import-outcome 0 true true ['down']") {status: "error", reason: "down"}
+assert equal (call "import-outcome 2 false true ['down']") {status: "error", reason: "down"}
 
 let place_dir = (mktemp -d)
 let staged = ($place_dir | path join staged)
@@ -268,6 +304,32 @@ assert equal (call $"has-audio '($place_dir)/missing'") false
 mkdir ($place_dir | path join art)
 touch ($place_dir | path join art cover.jpg)
 assert equal (call $"has-audio '($place_dir)/art'") false
+
+let extras_ctx = $"{url: '', key: '', root: '/music', music_root: '($place_dir)/lib', watch_dir: '($place_dir)', staging_path: '/dl'}"
+let album_dir = ($place_dir | path join lib Artist Album)
+mkdir $album_dir
+let extras = ($place_dir | path join extras)
+mkdir ($extras | path join scans)
+touch ($extras | path join cover.jpg) ($extras | path join scans back.jpg) ($extras | path join 01.flac)
+"kept" | save ($album_dir | path join cover.jpg)
+
+print "copy-extras copies what is left in staging into the imported album's folder without overwriting"
+let get = "{|path, t| if $path == '/trackfile?albumId=5' { [{path: '/music/Artist/Album/01.flac'}] } else { error make {msg: 'unexpected'} } }"
+assert equal (call $"copy-extras ($extras_ctx) 5 '($extras)' --get ($get)") ""
+assert ($album_dir | path join scans back.jpg | path exists)
+assert equal (open --raw ($album_dir | path join cover.jpg)) "kept"
+
+print "copy-extras reports why it could not copy instead of throwing"
+let res = (call $"copy-extras ($extras_ctx) 5 '($extras)' --get {|path, t| [] }")
+assert ($res | str starts-with "extras not copied:")
+let res = (call $"copy-extras ($extras_ctx) 5 '($extras)' --get {|path, t| error make {msg: 'down'} }")
+assert equal $res "extras not copied: down"
+
+print "copy-extras makes no API call when nothing is left in staging"
+let empty_stage = ($place_dir | path join empty-stage)
+mkdir $empty_stage
+assert equal (call $"copy-extras ($extras_ctx) 5 '($empty_stage)' --get {|path, t| error make {msg: 'called'} }") ""
+assert equal (call $"copy-extras ($extras_ctx) 5 '($place_dir)/missing' --get {|path, t| error make {msg: 'called'} }") ""
 
 let row = "{artist: 'Howie Lee', album: 'BANKERS', year: '2021'}"
 
