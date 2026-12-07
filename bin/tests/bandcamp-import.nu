@@ -178,4 +178,68 @@ assert equal $res.settled true
 assert equal $res.imported 0
 rm -r $staged_dir
 
+print "album-folder appends the year only when there is one"
+assert equal (call "album-folder 'Bankers' '2021'") "Bankers (2021)"
+assert equal (call "album-folder 'Bankers' ''") "Bankers"
+
+print "join-reasons drops blanks and duplicates"
+assert equal (call "join-reasons ['a' '' 'b' 'a']") "a; b"
+assert equal (call "join-reasons ['' '']") ""
+
+print "import-outcome is lidarr-imported only when nothing was left in staging"
+let res = (call "import-outcome 3 false []")
+assert equal $res {status: "lidarr-imported", reason: ""}
+let res = (call "import-outcome 3 true ['bad quality']")
+assert equal $res.status "artist-only"
+assert ($res.reason | str contains "3 file")
+assert ($res.reason | str contains "bad quality")
+assert equal (call "import-outcome 0 true []") {status: "artist-only", reason: ""}
+
+let place_dir = (mktemp -d)
+let staged = ($place_dir | path join staged)
+mkdir $staged
+touch ($staged | path join a.flac) ($staged | path join cover.jpg)
+
+print "has-audio sees audio files by extension and tolerates a missing dir"
+assert equal (call $"has-audio '($staged)'") true
+assert equal (call $"has-audio '($place_dir)/missing'") false
+mkdir ($place_dir | path join art)
+touch ($place_dir | path join art cover.jpg)
+assert equal (call $"has-audio '($place_dir)/art'") false
+
+let row = "{artist: 'Howie Lee', album: 'BANKERS', year: '2021'}"
+
+print "register-and-place with Lidarr disabled files at the legacy target as skipped"
+let music = ($place_dir | path join music-skipped)
+let res = (call $"register-and-place null ($row) '($staged)' '($music)'")
+assert equal $res {status: "skipped", reason: "", target: $"($music)/Howie Lee/BANKERS", placed: true, settled: true}
+assert ($"($music)/Howie Lee/BANKERS/a.flac" | path exists)
+
+print "register-and-place reports a failed preflight as the reason and still places the files"
+let music = ($place_dir | path join music-error)
+let res = (call $"register-and-place {error: 'Lidarr down'} ($row) '($staged)' '($music)'")
+assert equal $res.status "error"
+assert equal $res.reason "Lidarr down"
+assert equal $res.placed true
+assert ($"($music)/Howie Lee/BANKERS/a.flac" | path exists)
+
+print "register-and-place contains a lookup failure and places at the legacy target"
+let music = ($place_dir | path join music-throw)
+let dead_ctx = $"{url: 'http://127.0.0.1:9', key: 'k', root: '/music', qid: 1, mid: 1, profile: 'P', music_root: '($music)', watch_dir: '($place_dir)', staging_path: '/dl'}"
+let res = (call $"register-and-place ($dead_ctx) ($row) '($staged)' '($music)'")
+assert equal $res.status "error"
+assert ($res.reason | str starts-with "Lidarr error:")
+assert equal $res.placed true
+assert equal $res.settled true
+assert ($"($music)/Howie Lee/BANKERS/a.flac" | path exists)
+
+print "register-and-place reports placed false when the placement itself fails"
+let blocker = ($place_dir | path join blocker)
+touch $blocker
+let res = (call $"register-and-place null ($row) '($staged)' '($blocker)'")
+assert equal $res.status "error"
+assert equal $res.placed false
+assert ($res.reason | str contains "placing files")
+rm -r $place_dir
+
 print "all tests passed"
