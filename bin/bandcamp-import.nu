@@ -215,19 +215,19 @@ def describe-single [file: string]: nothing -> record {
   }
 }
 
-# --- Lidarr API (called from this host against http://atlas:8686) -------------
-
-def parse-api-key [xml: string]: nothing -> any {
-  let m = ($xml | parse -r '<ApiKey>(?<k>[^<]+)</ApiKey>')
-  if ($m | is-empty) { null } else { $m | first | get k }
-}
-
 # --- Artist resolution (pure; lookups are injected as closures) ---------------
 
 # Comparison key for names: case, punctuation and spacing differences vanish,
-# but accents are kept so "Beyonce" and "Beyoncé" stay distinct.
+# but accents are kept so "Beyonce" and "Beyoncé" stay distinct. A whole-word
+# "and" vanishes like "&" and "+", so "Florence and the Machine" and
+# "Florence + the Machine" are one name.
 def normalize-name [s: string]: nothing -> string {
-  $s | str lowercase | str replace -a -r '[^\p{L}\p{N}]+' ' ' | str trim
+  $s
+  | str lowercase
+  | str replace -a -r '[^\p{L}\p{N}]+' ' '
+  | str replace -a -r '\band\b' ' '
+  | str replace -a -r '\s+' ' '
+  | str trim
 }
 
 # Credit separators. Symbols split anywhere; words split only with whitespace on
@@ -266,56 +266,96 @@ def credit-groupings [credit: string]: nothing -> list<string> {
 # Decide which Lidarr artists a release belongs to. Registration only ever
 # follows an exact normalized match, so a wrong guess cannot create a bogus
 # catalog entry. The records in `artists` are lookup results as Lidarr returned
-# them, ready to POST unchanged; the first is the home artist.
+# them, ready to POST unchanged; the first is the home artist. `catalog` holds
+# the foreignArtistIds already in Lidarr, which settle names that several
+# MusicBrainz artists share; a name they cannot settle is declined and `notes`
+# says so.
 def resolve-release [
   credit: string
   album: string
   album_lookup: closure
   artist_lookup: closure
-]: nothing -> record<method: string, album: any, artists: list<any>> {
+  catalog: list<string> = []
+]: nothing -> record<method: string, album: any, artists: list<any>, notes: list<string>> {
   let norm_credit = (normalize-name $credit)
   let norm_album = (normalize-name $album)
+  mut notes = []
 
   # Padding with spaces makes the substring test whole-word.
-  let album_hit = (
+  let album_hits = (
     do $album_lookup $"($credit) ($album)"
     | where {|r|
       let name = (normalize-name ($r | get -o artist.artistName | default ""))
       ((normalize-name ($r | get -o title | default "")) == $norm_album) and ($name != "") and ($" ($norm_credit) " | str contains $" ($name) ")
     }
-    | get -o 0
+    | each {|r| {foreignArtistId: ($r | get -o artist.foreignArtistId | default ""), item: $r} }
   )
-  if $album_hit != null {
-    return {method: "album", album: $album_hit, artists: [$album_hit.artist]}
+  let album_hit = (pick-candidate $album_hits $catalog ($album_hits | get -o 0.item.artist.artistName | default $credit))
+  if $album_hit.note != "" { $notes = ($notes | append $album_hit.note) }
+  if $album_hit.hit != null {
+    return {method: "album", album: $album_hit.hit, artists: [$album_hit.hit.artist], notes: $notes}
   }
 
-  let whole = (exact-artist (do $artist_lookup $credit) $norm_credit)
-  if $whole != null {
-    return {method: "artist", album: null, artists: [$whole]}
+  let whole = (exact-artist (do $artist_lookup $credit) $norm_credit $credit $catalog)
+  if $whole.note != "" { $notes = ($notes | append $whole.note) }
+  if $whole.hit != null {
+    return {method: "artist", album: null, artists: [$whole.hit], notes: $notes}
   }
 
   mut taken = []
   mut found = []
   for run in (credit-runs $credit) {
     if ($taken | any {|t| $run.start <= $t.end and $t.start <= $run.end }) { continue }
-    let hit = (exact-artist (do $artist_lookup $run.text) (normalize-name $run.text))
-    if $hit != null {
+    let part = (exact-artist (do $artist_lookup $run.text) (normalize-name $run.text) $run.text $catalog)
+    if $part.note != "" { $notes = ($notes | append $part.note) }
+    if $part.hit != null {
       $taken = ($taken | append {start: $run.start, end: $run.end})
-      $found = ($found | append {start: $run.start, artist: $hit})
+      $found = ($found | append {start: $run.start, artist: $part.hit})
     }
   }
 
   let artists = ($found | sort-by start | get artist | uniq-by foreignArtistId)
   if ($artists | is-empty) {
-    {method: "none", album: null, artists: []}
+    {method: "none", album: null, artists: [], notes: $notes}
   } else {
-    {method: "split", album: null, artists: $artists}
+    {method: "split", album: null, artists: $artists, notes: $notes}
   }
 }
 
-# First lookup result whose normalized name equals `norm`, or null.
-def exact-artist [results: list<any>, norm: string]: nothing -> any {
-  $results | where {|r| (normalize-name ($r | get -o artistName | default "")) == $norm } | get -o 0
+# The lookup result, among `candidates` ({foreignArtistId, item}), that a name
+# resolves to. Candidates sharing a MusicBrainz id are one artist. When several
+# distinct artists qualify, the one already in the Lidarr catalog wins, provided
+# it is the only one: a wrong artist is worse than none, so otherwise the name
+# is declined with a note.
+def pick-candidate [candidates: list<record>, catalog: list<string>, name: string]: nothing -> record<hit: any, note: string> {
+  let distinct = ($candidates | uniq-by foreignArtistId)
+  if ($distinct | length) <= 1 {
+    return {hit: ($distinct | get -o 0.item), note: ""}
+  }
+  let known = ($distinct | where {|c| $c.foreignArtistId in $catalog })
+  if ($known | length) == 1 {
+    {hit: ($known | get 0.item), note: ""}
+  } else {
+    {hit: null, note: $"ambiguous: ($distinct | length) MusicBrainz artists named ($name)"}
+  }
+}
+
+# The artist among lookup results whose normalized name equals `norm`; `name`
+# is how the credit reads, for the note.
+def exact-artist [results: list<any>, norm: string, name: string, catalog: list<string>]: nothing -> record<hit: any, note: string> {
+  let candidates = (
+    $results
+    | where {|r| (normalize-name ($r | get -o artistName | default "")) == $norm }
+    | each {|r| {foreignArtistId: ($r | get -o foreignArtistId | default ""), item: $r} }
+  )
+  pick-candidate $candidates $catalog $name
+}
+
+# --- Lidarr API (called from this host against http://atlas:8686) -------------
+
+def parse-api-key [xml: string]: nothing -> any {
+  let m = ($xml | parse -r '<ApiKey>(?<k>[^<]+)</ApiKey>')
+  if ($m | is-empty) { null } else { $m | first | get k }
 }
 
 def lidarr-key [host: string]: nothing -> any {
@@ -681,7 +721,8 @@ def ensure-artists [ctx: record, artists: list<any>]: nothing -> record<ensured:
 def resolve-and-ensure [ctx: record, row: record, album_lookup: any]: nothing -> record {
   let lookups = (lidarr-lookups $ctx)
   let album_lookup = (if $album_lookup == null { $lookups.album } else { $album_lookup })
-  let res = (resolve-release $row.artist $row.album $album_lookup $lookups.artist)
+  let catalog = (lidarr-get $ctx.url $ctx.key "/artist" --max-time 30sec | get foreignArtistId)
+  let res = (resolve-release $row.artist $row.album $album_lookup $lookups.artist $catalog)
   dbg $"resolved '($row.artist)' / '($row.album)' via ($res.method): ($res.artists | length) artist\(s\)"
   {res: $res} | merge (ensure-artists $ctx $res.artists)
 }
@@ -727,12 +768,13 @@ def register-and-place [
 
   try {
     let found = (resolve-and-ensure $ctx $row $album_lookup)
-    if $found.res.method == "none" { return (place-result "not-in-musicbrainz" "" $staged $legacy) }
+    let notes = $found.res.notes
+    if $found.res.method == "none" { return (place-result "not-in-musicbrainz" (join-reasons $notes) $staged $legacy) }
 
     let home = ($found.ensured | get -o 0)
     if $home == null { return (place-result "error" (join-reasons $found.problems) $staged $legacy) }
 
-    mut reasons = $found.problems
+    mut reasons = ($notes ++ $found.problems)
     mut imported = 0
     if $found.res.method == "album" {
       let lookup_album = $found.res.album
@@ -787,11 +829,11 @@ def register-artists [ctx: any, row: record]: nothing -> record<status: string, 
   try {
     let found = (resolve-and-ensure $ctx $row null)
     if $found.res.method == "none" {
-      {status: "not-in-musicbrainz", reason: ""}
+      {status: "not-in-musicbrainz", reason: (join-reasons $found.res.notes)}
     } else if ($found.ensured | is-empty) {
       {status: "error", reason: (join-reasons $found.problems)}
     } else {
-      {status: "artist-only", reason: (join-reasons $found.problems)}
+      {status: "artist-only", reason: (join-reasons ($found.res.notes ++ $found.problems))}
     }
   } catch {|e|
     dbg $"register-artists error: ($e.msg)"
@@ -1277,11 +1319,12 @@ def "main resolve" [
   }
 
   let lookups = (lidarr-lookups $ctx)
-  let res = (resolve-release $credit $album $lookups.album $lookups.artist)
   let catalog = (lidarr-get $ctx.url $ctx.key "/artist" --max-time 30sec)
+  let res = (resolve-release $credit $album $lookups.album $lookups.artist ($catalog | get foreignArtistId))
   let report = {
     method: $res.method
-    album: ($res.album | if $in == null { null } else { select title foreignAlbumId albumType releaseDate })
+    notes: $res.notes
+    album: ($res.album | if $in == null { null } else { select -o title foreignAlbumId albumType releaseDate })
     artists: ($res.artists | each {|a|
       let known = ($catalog | where foreignArtistId == $a.foreignArtistId | get -o 0)
       {

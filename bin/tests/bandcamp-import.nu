@@ -29,6 +29,11 @@ print "normalize-name ignores trailing punctuation and keeps non-Latin letters"
 assert equal (call 'normalize-name "WHY?"') (call 'normalize-name "WHY!"')
 assert equal (call 'normalize-name "Молчат Дома"') "молчат дома"
 
+print "normalize-name drops a whole-word and like & and +, but not an and inside a word"
+assert equal (call 'normalize-name "Florence and the Machine"') (call 'normalize-name "Florence + the Machine"')
+assert equal (call 'normalize-name "Florence AND the Machine"') (call 'normalize-name "Florence & the Machine"')
+assert equal (call 'normalize-name "Sandy Andrews"') "sandy andrews"
+
 print "credit-groupings lists longest runs first, then left to right, without the whole credit"
 assert equal (call 'credit-groupings "A & B, C"') ["A & B" "B, C" "A" "B" "C"]
 
@@ -102,6 +107,63 @@ let res = (call $"resolve-release 'Nobody' 'Nothing' ($none_fx) ($none_fx)")
 assert equal $res.method "none"
 assert equal $res.artists []
 assert equal $res.album null
+
+print "a credit written with and resolves to the artist spelled with a plus rather than splitting"
+let artist_fx = '{|term| {"Florence and the Machine": [{artistName: "Florence + the Machine", foreignArtistId: "fm"}], "Florence": [{artistName: "Florence", foreignArtistId: "f"}]} | get -o $term | default [] }'
+let res = (call $"resolve-release 'Florence and the Machine' 'Lungs' ($none_fx) ($artist_fx)")
+assert equal $res.method "artist"
+assert equal (names $res) ["Florence + the Machine"]
+
+let moss_fx = '{|term| {"Moss": [{artistName: "Moss", foreignArtistId: "m1"}, {artistName: "Moss", foreignArtistId: "m2"}]} | get -o $term | default [] }'
+
+print "two MusicBrainz artists with one name, neither in the catalog, are declined with a note"
+let res = (call $"resolve-release 'Moss' 'Cries' ($none_fx) ($moss_fx)")
+assert equal $res.method "none"
+assert equal $res.notes ["ambiguous: 2 MusicBrainz artists named Moss"]
+
+print "of two artists sharing a name, the one already in the catalog is picked"
+let res = (call $"resolve-release 'Moss' 'Cries' ($none_fx) ($moss_fx) ['m2']")
+assert equal $res.method "artist"
+assert equal ($res.artists | get foreignArtistId) ["m2"]
+assert equal $res.notes []
+
+print "two artists sharing a name that are both in the catalog are still declined"
+let res = (call $"resolve-release 'Moss' 'Cries' ($none_fx) ($moss_fx) ['m1' 'm2']")
+assert equal $res.method "none"
+assert equal $res.notes ["ambiguous: 2 MusicBrainz artists named Moss"]
+
+print "results sharing a MusicBrainz id are one artist, not an ambiguity"
+let dup_fx = '{|term| {"Moss": [{artistName: "Moss", foreignArtistId: "m1"}, {artistName: "MOSS", foreignArtistId: "m1"}]} | get -o $term | default [] }'
+let res = (call $"resolve-release 'Moss' 'Cries' ($none_fx) ($dup_fx)")
+assert equal $res.method "artist"
+assert equal $res.notes []
+
+print "an ambiguous part of a split credit is declined while the other part resolves"
+let artist_fx = '{|term| {"Moss": [{artistName: "Moss", foreignArtistId: "m1"}, {artistName: "Moss", foreignArtistId: "m2"}], "Lila": [{artistName: "Lila", foreignArtistId: "l"}]} | get -o $term | default [] }'
+let res = (call $"resolve-release 'Moss & Lila' 'X' ($none_fx) ($artist_fx)")
+assert equal $res.method "split"
+assert equal (names $res) ["Lila"]
+assert equal $res.notes ["ambiguous: 2 MusicBrainz artists named Moss"]
+
+let two_album_fx = '{|term| {"Moss Cries": [{title: "Cries", foreignAlbumId: "a1", artist: {artistName: "Moss", foreignArtistId: "m1"}}, {title: "Cries", foreignAlbumId: "a2", artist: {artistName: "Moss", foreignArtistId: "m2"}}]} | get -o $term | default [] }'
+
+print "album hits from different artists are declined with a note, then the artist rung runs"
+let res = (call $"resolve-release 'Moss' 'Cries' ($two_album_fx) ($none_fx)")
+assert equal $res.method "none"
+assert equal $res.notes ["ambiguous: 2 MusicBrainz artists named Moss"]
+
+print "of album hits from different artists, the one whose artist is in the catalog is picked"
+let res = (call $"resolve-release 'Moss' 'Cries' ($two_album_fx) ($none_fx) ['m2']")
+assert equal $res.method "album"
+assert equal $res.album.foreignAlbumId "a2"
+assert equal ($res.artists | get foreignArtistId) ["m2"]
+
+print "several album hits by one artist are not ambiguous and the first wins"
+let same_fx = '{|term| {"Moss Cries": [{title: "Cries", foreignAlbumId: "a1", artist: {artistName: "Moss", foreignArtistId: "m1"}}, {title: "Cries", foreignAlbumId: "a3", artist: {artistName: "Moss", foreignArtistId: "m1"}}]} | get -o $term | default [] }'
+let res = (call $"resolve-release 'Moss' 'Cries' ($same_fx) ($none_fx)")
+assert equal $res.method "album"
+assert equal $res.album.foreignAlbumId "a1"
+assert equal $res.notes []
 
 let path_ctx = "{root: '/music', music_root: '/data/music', watch_dir: '/data/import/bandcamp', staging_path: '/downloads/bandcamp'}"
 
