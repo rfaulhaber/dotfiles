@@ -83,7 +83,7 @@ in {
 
     lidarr = {
       enable = mkOption {
-        description = "Register imported artists in Lidarr (unmonitored) after placement.";
+        description = "File each release through Lidarr: import it onto its MusicBrainz album, or register its artists (unmonitored) and place the files under them. When disabled, files are only placed for Navidrome.";
         type = types.bool;
         default = true;
       };
@@ -96,6 +96,16 @@ in {
         description = "Lidarr config.xml holding the API key; must be readable by `user`.";
         type = types.str;
         default = "/data/apps/lidarr/config.xml";
+      };
+      metadataProfile = mkOption {
+        description = "Name of the Lidarr metadata profile new artists are added with.";
+        type = types.str;
+        default = "Studio Albums + EPs + Singles";
+      };
+      stagingPath = mkOption {
+        description = "watchDir as the Lidarr container sees it; must match the container's mount of watchDir.";
+        type = types.str;
+        default = "/downloads/bandcamp";
       };
     };
   };
@@ -143,7 +153,16 @@ in {
         [cfg.watchDir "--music-root" cfg.musicRoot "--settle-seconds" (toString cfg.settleSeconds)]
         ++ (
           if cfg.lidarr.enable
-          then ["--lidarr-url" cfg.lidarr.url "--lidarr-config" cfg.lidarr.configXml]
+          then [
+            "--lidarr-url"
+            cfg.lidarr.url
+            "--lidarr-config"
+            cfg.lidarr.configXml
+            "--lidarr-metadata-profile"
+            cfg.lidarr.metadataProfile
+            "--lidarr-staging-path"
+            cfg.lidarr.stagingPath
+          ]
           else ["--no-lidarr"]
         );
     in {

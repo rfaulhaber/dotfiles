@@ -4,23 +4,32 @@
 #
 # Bandcamp hands you one .zip per album. This unzips each, reads the embedded
 # tags to derive Artist / Album / Year, previews the plan, and on confirmation
-# rsyncs every album into /data/music/<Artist>/<Album>/ on atlas — the shared
-# directory Navidrome streams from and Lidarr manages.
+# places every album in /data/music on atlas — the shared directory Navidrome
+# streams from and Lidarr manages.
 #
-# Hybrid registration: after the files land, it asks Lidarr (over its API) to
-# look the artist up in MusicBrainz. On a match the artist is added as an
-# UNMONITORED catalog entry (we already own the music — monitoring would send
-# Lidarr off downloading "missing" albums) and RefreshArtist links the files in
-# place. On no match — common for Bandcamp-exclusive / self-released artists —
-# the files are still on disk and Navidrome serves them; only the Lidarr catalog
-# entry is skipped. Either way the music plays.
+# Each release is filed through Lidarr when it can be, falling back one rung at
+# a time rather than losing the music. The artist credit and album tag are
+# resolved against MusicBrainz through Lidarr's lookups, accepting only exact
+# normalized name matches; then, in batch mode:
+#   album found    Lidarr imports the files onto that album
+#   artist found   files go under the artist's Lidarr path as <Album> (<Year>)
+#                  and the artist is refreshed
+#   nothing found  files go to /data/music/<Artist>/<Album>
+# New artists are added UNMONITORED — we already own the music, and monitoring
+# would send Lidarr off downloading "missing" albums. Existing artists are never
+# modified. Whatever happens, the files end up in the library where Navidrome
+# serves them. Every release reports a status (lidarr-imported, artist-only,
+# not-in-musicbrainz, error, skipped) and a reason; a Lidarr failure is status
+# "error" with the cause, never a lost release. The interactive mode runs from
+# another host and only registers the artists; it places files itself at the
+# last rung's path.
 #
 # Lidarr lives behind gluetun on atlas:8686. Its published podman port is
 # reachable on the LAN (DNAT happens before the nixos firewall), so the API
 # calls go straight to http://atlas:8686 — this keeps artist names with quotes
 # (Guns N' Roses) out of any remote shell command line. The API key is read once
 # from atlas's config.xml over ssh. A preflight disables the Lidarr branch
-# cleanly if the API can't be reached.
+# cleanly, with the reason, if the API can't be used.
 #
 # Usage:
 #   nu bin/bandcamp-import.nu ~/Downloads/bandcamp           # transfer + register
@@ -32,10 +41,16 @@
 # pipeline, meant to run ON atlas under the bandcamp-import systemd path unit
 # (modules.services.bandcamp-import). It drains a drop directory instead of
 # taking a one-off folder: album zips and loose single tracks arrive in
-# <watch>/incoming, albums are placed locally (no ssh), the Lidarr key is read
-# from a local path, and every dropped file ends up in <watch>/archive or
+# <watch>/incoming, are staged under <watch>/.work and handed to Lidarr (which
+# sees the watch dir as --lidarr-staging-path), the Lidarr key is read from a
+# local path, and every dropped file ends up in <watch>/archive or
 # <watch>/failed. See "main batch" at the bottom for the path-unit contract.
 #   nu bin/bandcamp-import.nu batch /data/import/bandcamp
+#
+# `resolve` is a read-only check, run on atlas: it shows which MusicBrainz
+# artists a credit and album would be filed under and whether Lidarr already
+# has them.
+#   nu bin/bandcamp-import.nu resolve "Howie Lee" "Sun, Dew, Gold Arise (Part 1)"
 #
 # Requires locally: unzip, rsync, ffprobe (ffmpeg). If missing:
 #   nix shell nixpkgs#unzip nixpkgs#rsync nixpkgs#ffmpeg
@@ -94,7 +109,7 @@ def ffprobe-tags [file: string]: nothing -> record {
   }
   let res = (try { ^ffprobe -v quiet -print_format json -show_format $file | complete } catch { null })
   if $res == null or $res.exit_code != 0 {
-    dbg $"ffprobe failed on ($file | path basename) (exit ($res.exit_code? | default 'n/a'))"
+    dbg $"ffprobe failed on ($file | path basename) \(exit ($res.exit_code? | default 'n/a')\)"
     return {}
   }
   let tags = (try { $res.stdout | from json | get format.tags? | default {} } catch { {} })
@@ -200,6 +215,142 @@ def describe-single [file: string]: nothing -> record {
   }
 }
 
+# --- Artist resolution (pure; lookups are injected as closures) ---------------
+
+# Comparison key for names: case, punctuation and spacing differences vanish,
+# but accents are kept so "Beyonce" and "Beyoncé" stay distinct. A whole-word
+# "and" vanishes like "&" and "+", so "Florence and the Machine" and
+# "Florence + the Machine" are one name.
+def normalize-name [s: string]: nothing -> string {
+  $s
+  | str lowercase
+  | str replace -a -r '[^\p{L}\p{N}]+' ' '
+  | str replace -a -r '\band\b' ' '
+  | str replace -a -r '\s+' ' '
+  | str trim
+}
+
+# Credit separators. Symbols split anywhere; words split only with whitespace on
+# both sides, so "Xiu Xiu", "Andrew", "Malcolm X" and "X-Ray Spex" stay whole.
+const CREDIT_SEPARATOR = '(?i)(\s*[&,]\s*|\s+(?:x|feat\.?|ft\.?|and|with)\s+)'
+
+# Every contiguous run of credit parts as {start, end, text}, longest first and
+# then left to right, excluding the whole credit. The text keeps the original
+# separators so it reads as the credit did. A credit that splits into any empty
+# part ("A &", "A && B") is malformed, and its fragments would register the
+# wrong artist, so it yields no runs.
+def credit-runs [credit: string]: nothing -> list<record> {
+  # Marking each separator lets one split yield alternating part/separator
+  # segments without losing the separators' original text.
+  let segs = ($credit | str replace -a -r $CREDIT_SEPARATOR "\u{1}${1}\u{1}" | split row "\u{1}")
+  let count = (($segs | length) // 2) + 1
+  let parts = (0..<$count | each {|i| $segs | get ($i * 2) })
+  if ($parts | any {|p| ($p | str trim) == "" }) { return [] }
+
+  $count..1
+  | where {|len| $len < $count }
+  | each {|len|
+    0..($count - $len)
+    | each {|start|
+      let end = ($start + $len - 1)
+      {start: $start, end: $end, text: ($segs | slice ($start * 2)..($end * 2) | str join)}
+    }
+  }
+  | flatten
+}
+
+def credit-groupings [credit: string]: nothing -> list<string> {
+  credit-runs $credit | get text
+}
+
+# Decide which Lidarr artists a release belongs to. Registration only ever
+# follows an exact normalized match, so a wrong guess cannot create a bogus
+# catalog entry. The records in `artists` are lookup results as Lidarr returned
+# them, ready to POST unchanged; the first is the home artist. `catalog` holds
+# the foreignArtistIds already in Lidarr, which settle names that several
+# MusicBrainz artists share; a name they cannot settle is declined and `notes`
+# says so.
+def resolve-release [
+  credit: string
+  album: string
+  album_lookup: closure
+  artist_lookup: closure
+  catalog: list<string> = []
+]: nothing -> record<method: string, album: any, artists: list<any>, notes: list<string>> {
+  let norm_credit = (normalize-name $credit)
+  let norm_album = (normalize-name $album)
+  mut notes = []
+
+  # Padding with spaces makes the substring test whole-word.
+  let album_hits = (
+    do $album_lookup $"($credit) ($album)"
+    | where {|r|
+      let name = (normalize-name ($r | get -o artist.artistName | default ""))
+      ((normalize-name ($r | get -o title | default "")) == $norm_album) and ($name != "") and ($" ($norm_credit) " | str contains $" ($name) ")
+    }
+    | each {|r| {foreignArtistId: ($r | get -o artist.foreignArtistId | default ""), item: $r} }
+  )
+  let album_hit = (pick-candidate $album_hits $catalog ($album_hits | get -o 0.item.artist.artistName | default $credit))
+  if $album_hit.note != "" { $notes = ($notes | append $album_hit.note) }
+  if $album_hit.hit != null {
+    return {method: "album", album: $album_hit.hit, artists: [$album_hit.hit.artist], notes: $notes}
+  }
+
+  let whole = (exact-artist (do $artist_lookup $credit) $norm_credit $credit $catalog)
+  if $whole.note != "" { $notes = ($notes | append $whole.note) }
+  if $whole.hit != null {
+    return {method: "artist", album: null, artists: [$whole.hit], notes: $notes}
+  }
+
+  mut taken = []
+  mut found = []
+  for run in (credit-runs $credit) {
+    if ($taken | any {|t| $run.start <= $t.end and $t.start <= $run.end }) { continue }
+    let part = (exact-artist (do $artist_lookup $run.text) (normalize-name $run.text) $run.text $catalog)
+    if $part.note != "" { $notes = ($notes | append $part.note) }
+    if $part.hit != null {
+      $taken = ($taken | append {start: $run.start, end: $run.end})
+      $found = ($found | append {start: $run.start, artist: $part.hit})
+    }
+  }
+
+  let artists = ($found | sort-by start | get artist | uniq-by foreignArtistId)
+  if ($artists | is-empty) {
+    {method: "none", album: null, artists: [], notes: $notes}
+  } else {
+    {method: "split", album: null, artists: $artists, notes: $notes}
+  }
+}
+
+# The lookup result, among `candidates` ({foreignArtistId, item}), that a name
+# resolves to. Candidates sharing a MusicBrainz id are one artist. When several
+# distinct artists qualify, the one already in the Lidarr catalog wins, provided
+# it is the only one: a wrong artist is worse than none, so otherwise the name
+# is declined with a note.
+def pick-candidate [candidates: list<record>, catalog: list<string>, name: string]: nothing -> record<hit: any, note: string> {
+  let distinct = ($candidates | uniq-by foreignArtistId)
+  if ($distinct | length) <= 1 {
+    return {hit: ($distinct | get -o 0.item), note: ""}
+  }
+  let known = ($distinct | where {|c| $c.foreignArtistId in $catalog })
+  if ($known | length) == 1 {
+    {hit: ($known | get 0.item), note: ""}
+  } else {
+    {hit: null, note: $"ambiguous: ($distinct | length) MusicBrainz artists named ($name)"}
+  }
+}
+
+# The artist among lookup results whose normalized name equals `norm`; `name`
+# is how the credit reads, for the note.
+def exact-artist [results: list<any>, norm: string, name: string, catalog: list<string>]: nothing -> record<hit: any, note: string> {
+  let candidates = (
+    $results
+    | where {|r| (normalize-name ($r | get -o artistName | default "")) == $norm }
+    | each {|r| {foreignArtistId: ($r | get -o foreignArtistId | default ""), item: $r} }
+  )
+  pick-candidate $candidates $catalog $name
+}
+
 # --- Lidarr API (called from this host against http://atlas:8686) -------------
 
 def parse-api-key [xml: string]: nothing -> any {
@@ -226,71 +377,532 @@ def lidarr-key [host: string]: nothing -> any {
   }
 }
 
-def lidarr-get [base: string, key: string, path: string]: nothing -> any {
+# `--max-time` bounds one request; left off, the request waits indefinitely.
+def lidarr-get [base: string, key: string, path: string, --max-time: duration]: nothing -> any {
   dbg $"GET ($base)/api/v1($path)"
-  http get --headers ["X-Api-Key" $key] $"($base)/api/v1($path)"
+  http get --max-time $max_time --headers ["X-Api-Key" $key] $"($base)/api/v1($path)"
 }
 
-def lidarr-post [base: string, key: string, path: string, body: any]: nothing -> any {
+def lidarr-post [base: string, key: string, path: string, body: any, --max-time: duration]: nothing -> any {
   dbg $"POST ($base)/api/v1($path)"
-  http post --content-type application/json --headers ["X-Api-Key" $key] $"($base)/api/v1($path)" $body
+  http post --max-time $max_time --content-type application/json --headers ["X-Api-Key" $key] $"($base)/api/v1($path)" $body
 }
 
-# Resolve the root folder / profile ids the add-artist call needs. Null on any
-# API failure so callers degrade to Navidrome-only placement.
-def lidarr-context [url: string, key: string]: nothing -> any {
+# Resolve the root folder / profile ids the add-artist call needs, and carry
+# the host<->container path pairs that to-container/to-host translate. The
+# metadata profile is matched by exact name: a wrong profile would silently
+# change which albums Lidarr keeps for every artist added. Any API failure or a
+# missing profile comes back as {error: <reason>} rather than a context, so
+# callers can place files without Lidarr and say why.
+def lidarr-context [
+  url: string
+  key: string
+  profile: string
+  music_root: string
+  watch_dir: string
+  staging_path: string
+]: nothing -> record {
   try {
-    let ctx = {
-      key: $key
-      root: (lidarr-get $url $key "/rootfolder" | first | get path)
-      qid: (lidarr-get $url $key "/qualityprofile" | first | get id)
-      mid: (lidarr-get $url $key "/metadataprofile" | first | get id)
+    let profiles = (lidarr-get $url $key "/metadataprofile" --max-time 30sec)
+    let hit = ($profiles | where name == $profile | get -o 0)
+    if $hit == null {
+      return {error: $"Lidarr metadata profile '($profile)' not found; available: ($profiles | get name | str join ', ')"}
     }
-    dbg $"Lidarr context: root ($ctx.root), quality ($ctx.qid), metadata ($ctx.mid)"
+    let ctx = {
+      url: $url
+      key: $key
+      root: (lidarr-get $url $key "/rootfolder" --max-time 30sec | first | get path)
+      qid: (lidarr-get $url $key "/qualityprofile" --max-time 30sec | first | get id)
+      mid: $hit.id
+      profile: $profile
+      music_root: $music_root
+      watch_dir: $watch_dir
+      staging_path: $staging_path
+    }
+    dbg $"Lidarr context: root ($ctx.root), quality ($ctx.qid), metadata ($ctx.mid) \(($profile)\)"
     $ctx
   } catch {|e|
     dbg $"Lidarr preflight error: ($e.msg)"
+    {error: $"Lidarr API at ($url) unreachable or unusable: ($e.msg)"}
+  }
+}
+
+# Re-root `path` from under `from` to under `to`; null when it is elsewhere or
+# `from` is empty (a context built without a watch dir).
+def swap-prefix [path: string, from: string, to: string]: nothing -> any {
+  let base = ($from | str trim -r -c '/')
+  if $base == "" { return null }
+  if $path == $base {
+    $to
+  } else if ($path | str starts-with $"($base)/") {
+    ($to | str trim -r -c '/') + ($path | str substring ($base | str length)..)
+  } else {
     null
   }
 }
 
-# Ensure the artist exists in Lidarr's catalog, then trigger a disk scan that
-# links the just-placed files. Returns a status record; never throws.
-def lidarr-register [base: string, key: string, root: string, qid: int, mid: int, name: string]: nothing -> record {
-  try {
-    let lookup = (lidarr-get $base $key $"/artist/lookup?(({term: $name} | url build-query))")
-    dbg $"lookup '($name)' -> ($lookup | length) candidate\(s\)"
-    if ($lookup | is-empty) { return {status: "no-match", detail: $name} }
+# Lidarr runs in a container, so it sees the watch dir and music root under
+# different paths than this script does.
+def to-container [ctx: record, host_path: string]: nothing -> string {
+  let hit = (
+    [{from: $ctx.watch_dir, to: $ctx.staging_path} {from: $ctx.music_root, to: $ctx.root}]
+    | each {|p| swap-prefix $host_path $p.from $p.to }
+    | compact
+    | get -o 0
+  )
+  if $hit == null { error make {msg: $"($host_path) is under neither the watch dir nor the music root"} }
+  $hit
+}
 
-    let cand = ($lookup | first)
-    let fid = $cand.foreignArtistId
-    dbg $"top candidate: '($cand.artistName)' mbid ($fid)"
-    let existing = (lidarr-get $base $key "/artist" | where foreignArtistId == $fid)
+def to-host [ctx: record, container_path: string]: nothing -> string {
+  let hit = (
+    [{from: $ctx.staging_path, to: $ctx.watch_dir} {from: $ctx.root, to: $ctx.music_root}]
+    | each {|p| swap-prefix $container_path $p.from $p.to }
+    | compact
+    | get -o 0
+  )
+  if $hit == null { error make {msg: $"($container_path) is under neither the staging path nor the Lidarr root"} }
+  $hit
+}
 
-    let artist = (if ($existing | is-not-empty) {
-      dbg $"already in Lidarr as artist id ($existing | first | get id)"
-      $existing | first
+# The HTTP lookups resolve-release takes: each returns Lidarr's raw results.
+def lidarr-lookups [ctx: record]: nothing -> record<album: closure, artist: closure> {
+  {
+    album: {|term| lidarr-get $ctx.url $ctx.key $"/album/lookup?(({term: $term} | url build-query))" --max-time 30sec }
+    artist: {|term| lidarr-get $ctx.url $ctx.key $"/artist/lookup?(({term: $term} | url build-query))" --max-time 30sec }
+  }
+}
+
+# Poll a command until it reaches a terminal state or `timeout` passes. A
+# "completed" command can still have done nothing, so callers check `result`.
+# A failed poll is retried until the deadline, since the command keeps running
+# regardless; this never throws, and a deadline passing yields "timeout".
+# `poll` replaces the HTTP lookup of a command by id.
+def lidarr-wait [ctx: record, id: int, timeout: duration, --poll: closure]: nothing -> record<status: string, result: string> {
+  let poll = (if $poll == null { {|id| lidarr-get $ctx.url $ctx.key $"/command/($id)" --max-time 30sec } } else { $poll })
+  let deadline = ((date now) + $timeout)
+  mut done: any = null
+  while $done == null {
+    let cmd = (try { do $poll $id } catch {|e| dbg $"command poll error: ($e.msg)"; null })
+    if $cmd != null and ($cmd | get -o status) in [completed failed aborted cancelled orphaned] {
+      $done = {status: $cmd.status, result: ($cmd | get -o result | default "")}
+    } else if (date now) >= $deadline {
+      $done = {status: "timeout", result: ""}
     } else {
-      let body = ($cand | merge {
-        qualityProfileId: $qid
-        metadataProfileId: $mid
-        rootFolderPath: $root
-        monitored: false
-        addOptions: { monitor: "none", searchForMissingAlbums: false }
-      })
-      dbg $"adding artist '($cand.artistName)' (root ($root), quality ($qid), metadata ($mid))"
-      lidarr-post $base $key "/artist" $body
-    })
+      sleep 2sec
+    }
+  }
+  $done
+}
 
-    dbg $"RefreshArtist artist id ($artist.id)"
-    lidarr-post $base $key "/command" { name: "RefreshArtist", artistId: $artist.id } | ignore
+# Queue a rescan of the artist and, unless `no_wait`, wait for it. One that
+# outlasts the wait is not an error; the caller just may not find the album yet.
+def lidarr-refresh-artist [ctx: record, artist_id: int, --no-wait] {
+  dbg $"RefreshArtist artist id ($artist_id)"
+  let cmd = (lidarr-post $ctx.url $ctx.key "/command" { name: "RefreshArtist", artistId: $artist_id } --max-time 2min)
+  if not $no_wait {
+    let done = (lidarr-wait $ctx $cmd.id 5min)
+    dbg $"RefreshArtist finished: ($done.status) ($done.result)"
+  }
+}
+
+# Add the lookup candidate unmonitored unless its MusicBrainz id is already in
+# the catalog (existing artists are never modified). A new artist is refreshed
+# so its albums exist, and waited on unless `no_wait`. With `no_wait` an
+# existing artist is refreshed too, for callers that placed files under it
+# already; otherwise it is left alone, since a refresh is only worth waiting for
+# when a missing album calls for one.
+def lidarr-ensure-artist [ctx: record, cand: record, --no-wait]: nothing -> record<artist: record, added: bool> {
+  let existing = (lidarr-get $ctx.url $ctx.key "/artist" --max-time 30sec | where foreignArtistId == $cand.foreignArtistId | get -o 0)
+  let artist = (if $existing != null {
+    dbg $"already in Lidarr as artist id ($existing.id)"
+    $existing
+  } else {
+    let body = ($cand | merge {
+      qualityProfileId: $ctx.qid
+      metadataProfileId: $ctx.mid
+      rootFolderPath: $ctx.root
+      monitored: false
+      addOptions: { monitor: "none", searchForMissingAlbums: false }
+    })
+    dbg $"adding artist '($cand.artistName)'"
+    lidarr-post $ctx.url $ctx.key "/artist" $body --max-time 2min
+  })
+
+  if $existing == null or $no_wait {
+    lidarr-refresh-artist $ctx $artist.id --no-wait=$no_wait
+  }
+  {artist: $artist, added: ($existing == null)}
+}
+
+# The library album with this MusicBrainz release-group id, or null if the
+# artist's refresh hasn't produced it (or the metadata profile filtered it).
+def lidarr-library-album [ctx: record, artist_id: int, foreign_album_id: string]: nothing -> any {
+  lidarr-get $ctx.url $ctx.key $"/album?artistId=($artist_id)" --max-time 30sec
+  | where foreignAlbumId == $foreign_album_id
+  | get -o 0
+}
+
+# --- Filing a release (import decisions and placement) ------------------------
+
+# Whether the album the release resolved to made it into the library. Lookup
+# ignores the metadata profile but the library does not, so a missing library
+# album means the profile filtered its type out. `profile_name` may be "" when
+# the artist predates this run and its profile is unknown.
+def decide-library-album [lookup_album: record, library_album: any, profile_name: string]: nothing -> record<ok: bool, reason: string> {
+  if $library_album != null { return {ok: true, reason: ""} }
+  let types = ([($lookup_album | get -o albumType | default "Album")] ++ ($lookup_album | get -o secondaryTypes | default []) | str join "/")
+  let profile = (if $profile_name == "" { "" } else { $" '($profile_name)'" })
+  {ok: false, reason: $"($types) release hidden by metadata profile($profile)"}
+}
+
+# Split manualimport items into those to import (on the target album, with
+# matched tracks) and the rest. Lidarr identifies each file independently, so
+# bonus files and strays come back on other albums or with no tracks.
+def partition-import-items [items: list<any>, album_id: int]: nothing -> record<take: list<any>, leave: list<any>> {
+  let wanted = {|i| (($i | get -o album.id) == $album_id) and (($i | get -o tracks | default [] | length) > 0) }
+  {
+    take: ($items | where {|i| do $wanted $i })
+    leave: ($items | where {|i| not (do $wanted $i) })
+  }
+}
+
+# The HTTP calls lidarr-import-release makes, as closures so its control flow
+# can be exercised without a server.
+def lidarr-api [ctx: record]: nothing -> record<get: closure, post: closure, wait: closure> {
+  {
+    get: {|path, max_time| lidarr-get $ctx.url $ctx.key $path --max-time $max_time }
+    post: {|path, body, max_time| lidarr-post $ctx.url $ctx.key $path $body --max-time $max_time }
+    wait: {|id, timeout| lidarr-wait $ctx $id $timeout }
+  }
+}
+
+# Hand a staged album folder to Lidarr's ManualImport, forcing every file onto
+# `album_id` so a mis-tagged file cannot pull the import to another album. The
+# command imports exactly the ids it is given with no specification checks, so
+# the identification pass is the only gate. Never throws: an HTTP error or a
+# failed command comes back in `reasons` so the caller can fall back to
+# placement. `imported` counts moved files by their absence from staging, which
+# stays correct if the command timed out part-way or its POST errored.
+#
+# `settled` is false when the command may still be running: its POST errored
+# (Lidarr may have accepted it anyway) or the wait timed out. Callers must not
+# touch the staged files then, because Lidarr may still be moving them. It is
+# true when no command was posted, or when one was observed to finish.
+#
+# `error` is true when an HTTP call failed or the command ended failed, aborted,
+# cancelled or orphaned, as opposed to Lidarr declining to match any file.
+# `api` replaces the HTTP calls.
+def lidarr-import-release [
+  ctx: record
+  staged: string
+  artist_id: int
+  album_id: int
+  --api: record<get: closure, post: closure, wait: closure>
+]: nothing -> record<imported: int, reasons: list<string>, settled: bool, error: bool> {
+  let api = (if $api == null { lidarr-api $ctx } else { $api })
+
+  let plan = (try {
+    let query = ({folder: (to-container $ctx $staged), artistId: $artist_id, filterExistingFiles: false} | url build-query)
+    let found = (do $api.get $"/manualimport?($query)" 2min)
+    if ($found | is-empty) {
+      return {imported: 0, reasons: [$"Lidarr found no importable files in the staged folder; it may not see ($ctx.staging_path), a mount problem"], settled: true, error: false}
+    }
+
+    # albumReleaseId stays out of the update: the identification reports 0 for
+    # a file it matched to no release, and echoing that back makes Lidarr look
+    # up release 0 and fail the whole request. Left out, Lidarr picks the
+    # release from the forced album, and the response carries the one it chose.
+    let update = (
+      $found
+      | each {|i| {id: $i.id, path: $i.path, artistId: $artist_id, albumId: $album_id, quality: $i.quality, replaceExistingFiles: false} }
+    )
+    let parts = (partition-import-items (do $api.post "/manualimport" $update 2min) $album_id)
+
+    # The host paths are fixed before the command is posted so the moved count
+    # survives anything that goes wrong afterwards.
+    let located = ($parts.take | each {|i| {item: $i, host: (try { to-host $ctx $i.path } catch { null })} })
+    let stray = ($located | where host == null | get item)
+    let take = ($located | where host != null)
+    let leave = ($parts.leave ++ $stray)
+
+    mut reasons = ($leave | each {|i| $i | get -o rejections | default [] | get reason } | flatten | uniq)
+    if ($stray | is-not-empty) { $reasons = ($reasons | append "Lidarr reported paths outside the staging folder") }
+    if ($take | is-empty) and ($reasons | is-empty) { $reasons = ["Lidarr matched no tracks to the album"] }
+
     {
-      status: (if ($existing | is-not-empty) { "exists" } else { "added" })
-      detail: $artist.artistName
+      files: ($take | each {|t|
+        let i = $t.item
+        {path: $i.path, artistId: $artist_id, albumId: $album_id, albumReleaseId: ($i | get -o albumReleaseId), trackIds: ($i.tracks | get id), quality: $i.quality, indexerFlags: 0, disableReleaseSwitching: false}
+        | compact -e albumReleaseId
+      })
+      hosts: ($take | get host)
+      reasons: $reasons
+      error: false
     }
   } catch {|e|
-    dbg $"lidarr-register error: ($e.msg)"
-    { status: "error", detail: ($e.msg | str substring 0..80) }
+    dbg $"lidarr-import-release error: ($e.msg)"
+    {files: [], hosts: [], reasons: [$"Lidarr import failed: ($e.msg)"], error: true}
+  })
+  if ($plan.files | is-empty) { return {imported: 0, reasons: $plan.reasons, settled: true, error: $plan.error} }
+
+  dbg $"ManualImport ($plan.files | length) file\(s\) onto album id ($album_id)"
+  let run = (try {
+    let cmd = (do $api.post "/command" {name: "ManualImport", importMode: "Move", replaceExistingFiles: false, files: $plan.files} 30sec)
+    let done = (do $api.wait $cmd.id 10min)
+    {
+      settled: ($done.status != "timeout")
+      reasons: (if $done.status == "completed" and $done.result == "successful" { [] } else { [$"import command ($done.status)/($done.result)"] })
+      error: ($done.status in [failed aborted cancelled orphaned])
+    }
+  } catch {|e|
+    dbg $"lidarr-import-release command error: ($e.msg)"
+    {settled: false, reasons: [$"Lidarr import command failed: ($e.msg)"], error: true}
+  })
+
+  {
+    imported: ($plan.hosts | where {|h| not ($h | path exists) } | length)
+    reasons: ($plan.reasons ++ $run.reasons)
+    settled: $run.settled
+    error: $run.error
+  }
+}
+
+# Copy a directory's contents to `target`, creating the parents. Reports
+# failure to the caller, which decides whether that is fatal; rsync's own
+# complaint goes to stderr because the bool can't carry it.
+def place-files [src: string, target: string]: nothing -> bool {
+  let res = (^rsync -a --mkpath $"($src)/" $"($target)/" | complete)
+  if $res.exit_code != 0 {
+    print -e $"rsync to ($target) failed: ($res.stderr | str trim | str substring 0..120)"
+  }
+  $res.exit_code == 0
+}
+
+# Where a release goes when Lidarr has no artist to file it under.
+def legacy-target [music_root: string, row: record]: nothing -> string {
+  $"($music_root)/($row.artist)/($row.album)"
+}
+
+# The folder name Lidarr itself would give an album, so placed files read the
+# same as imported ones; the year is left off when the tags had none.
+def album-folder [album: string, year: string]: nothing -> string {
+  if $year == "" { $album } else { $"($album) \(($year)\)" }
+}
+
+def join-reasons [reasons: list<string>]: nothing -> string {
+  $reasons | where {|r| $r != "" } | uniq | str join "; "
+}
+
+def has-audio [dir: string]: nothing -> bool {
+  if not ($dir | path exists) { return false }
+  do { cd $dir; glob "**/*" --no-dir }
+  | any {|p| ($p | path parse | get extension | str lowercase) in $AUDIO_EXTS }
+}
+
+# Status for a release whose album went through Lidarr's import. Anything still
+# in staging afterwards (bonus tracks, files Lidarr refused) is placed beside
+# the album by the caller, which makes the release artist-only. A failed Lidarr
+# call outranks both: the release is "error" whatever was salvaged.
+def import-outcome [imported: int, leftover: bool, error: bool, reasons: list<string>]: nothing -> record<status: string, reason: string> {
+  let note = (if $imported > 0 and $leftover { [$"Lidarr imported ($imported) file\(s\); the rest were placed beside the album"] } else { [] })
+  {
+    status: (if $error { "error" } else if $leftover { "artist-only" } else { "lidarr-imported" })
+    reason: (join-reasons ($note ++ $reasons))
+  }
+}
+
+# Lidarr imports no extra files (cover art, booklets), and the staging copy is
+# deleted once the release settles, so what is left there is copied into the
+# folder Lidarr filed the album in, found from one of its track files. Returns
+# the reason the copy failed, or "": the album is already in the library, so a
+# failure here is reported rather than thrown. `get` replaces the HTTP call.
+def copy-extras [ctx: record, album_id: int, staged: string, --get: closure]: nothing -> string {
+  let remaining = (if ($staged | path exists) { do { cd $staged; glob "**/*" --no-dir } } else { [] })
+  if ($remaining | is-empty) { return "" }
+
+  let get = (if $get == null { {|path, max_time| lidarr-get $ctx.url $ctx.key $path --max-time $max_time } } else { $get })
+  try {
+    let first = (do $get $"/trackfile?albumId=($album_id)" 30sec | get -o 0.path)
+    if $first == null { error make {msg: "Lidarr lists no track files for the album"} }
+    let folder = (to-host $ctx ($first | path dirname))
+    let res = (^rsync -a --ignore-existing $"($staged)/" $"($folder)/" | complete)
+    if $res.exit_code != 0 { error make {msg: $"rsync to ($folder) failed: ($res.stderr | str trim | str substring 0..120)"} }
+    ""
+  } catch {|e|
+    $"extras not copied: ($e.msg)"
+  }
+}
+
+# Reported when Lidarr may still be moving a staged release. Its files are then
+# neither placed nor deleted, so the original in failed/ is the only dependable copy.
+const UNSETTLED_REASON = "Lidarr import did not finish — check Lidarr's activity, then re-drop the original from failed/"
+
+# Ensure each artist `resolve-release` found exists in Lidarr. A failure on one
+# is recorded in `problems` and leaves the others to proceed. `ensured` keeps
+# resolution order, so its first element is the home artist unless that one
+# failed.
+def ensure-artists [ctx: record, artists: list<any>, --no-wait]: nothing -> record<ensured: list<any>, problems: list<string>> {
+  let attempts = (
+    $artists
+    | each {|cand|
+      try {
+        {ok: (lidarr-ensure-artist $ctx $cand --no-wait=$no_wait), problem: null}
+      } catch {|e|
+        dbg $"lidarr-ensure-artist error: ($e.msg)"
+        {ok: null, problem: $"registering '($cand.artistName)' failed: ($e.msg)"}
+      }
+    }
+  )
+  {
+    ensured: ($attempts | where ok != null | get ok)
+    problems: ($attempts | where problem != null | get problem)
+  }
+}
+
+# Resolve a release to Lidarr artists and register them. Throws when a lookup
+# fails; callers decide what a lookup failure means for the release.
+# `album_lookup` replaces the album search (singles filed under the generic
+# "Singles" album have nothing to match). `no_wait` is passed to
+# lidarr-ensure-artist.
+def resolve-and-ensure [ctx: record, row: record, album_lookup: any, --no-wait]: nothing -> record {
+  let lookups = (lidarr-lookups $ctx)
+  let album_lookup = (if $album_lookup == null { $lookups.album } else { $album_lookup })
+  let catalog = (lidarr-get $ctx.url $ctx.key "/artist" --max-time 30sec | get foreignArtistId)
+  let res = (resolve-release $row.artist $row.album $album_lookup $lookups.artist $catalog)
+  dbg $"resolved '($row.artist)' / '($row.album)' via ($res.method): ($res.artists | length) artist\(s\)"
+  {res: $res} | merge (ensure-artists $ctx $res.artists --no-wait=$no_wait)
+}
+
+# A result for a release whose files were put at `target`; a failed placement
+# turns the status into "error" and reports `placed: false` so the caller
+# quarantines the original instead of archiving it.
+def place-result [status: string, reason: string, staged: string, target: string]: nothing -> record {
+  let placed = (place-files $staged $target)
+  {
+    status: (if $placed { $status } else { "error" })
+    reason: (if $placed { $reason } else { join-reasons [$reason $"placing files at ($target) failed"] })
+    target: $target
+    placed: $placed
+    settled: true
+  }
+}
+
+# File one staged release, as far as Lidarr allows. `ctx` is null when Lidarr is
+# disabled (status "skipped"), {error} when its preflight failed (status
+# "error"), otherwise a context. The ladder, from best to worst:
+#   album found      Lidarr imports the staged files onto that album
+#   artist found     files go under the artist's Lidarr path, then it is refreshed
+#   nothing found    files go to <music_root>/<artist>/<album>
+# Any failure along the way drops to the legacy target with status "error", so a
+# Lidarr fault never costs a release its place in the library.
+#
+# `placed` is false when the files are not in the library (the caller must not
+# archive the original); `settled` is false when Lidarr may still be moving the
+# staged files (the caller must leave them alone). `album_lookup` is passed
+# through to resolve-and-ensure.
+def register-and-place [
+  ctx: any
+  row: record                    # artist, album, year
+  staged: string
+  music_root: string
+  --album-lookup: closure
+]: nothing -> record<status: string, reason: string, target: string, placed: bool, settled: bool> {
+  let legacy = (legacy-target $music_root $row)
+  if $ctx == null { return (place-result "skipped" "" $staged $legacy) }
+  let unavailable = ($ctx | get -o error)
+  if $unavailable != null { return (place-result "error" $unavailable $staged $legacy) }
+
+  try {
+    let found = (resolve-and-ensure $ctx $row $album_lookup)
+    let notes = $found.res.notes
+    if $found.res.method == "none" { return (place-result "not-in-musicbrainz" (join-reasons $notes) $staged $legacy) }
+
+    let home = ($found.ensured | get -o 0)
+    if $home == null { return (place-result "error" (join-reasons $found.problems) $staged $legacy) }
+
+    mut reasons = ($notes ++ $found.problems)
+    mut imported = 0
+    mut import_error = false
+    mut library_album: any = null
+    if $found.res.method == "album" {
+      let lookup_album = $found.res.album
+      $library_album = (lidarr-library-album $ctx $home.artist.id $lookup_album.foreignAlbumId)
+      # A new artist was refreshed and waited on when it was added; an existing
+      # one is only worth a refresh when its album is not in the library yet.
+      if $library_album == null and not $home.added {
+        lidarr-refresh-artist $ctx $home.artist.id
+        $library_album = (lidarr-library-album $ctx $home.artist.id $lookup_album.foreignAlbumId)
+      }
+      let verdict = (decide-library-album $lookup_album $library_album (if $home.added { $ctx.profile } else { "" }))
+      if $verdict.ok {
+        let imp = (lidarr-import-release $ctx $staged $home.artist.id $library_album.id)
+        if not $imp.settled {
+          return {status: "error", reason: $UNSETTLED_REASON, target: "", placed: false, settled: false}
+        }
+        $imported = $imp.imported
+        $import_error = $imp.error
+        $reasons = ($reasons ++ $imp.reasons)
+      } else {
+        $reasons = ($reasons | append $verdict.reason)
+      }
+    }
+
+    let leftover = (has-audio $staged)
+    let outcome = (import-outcome $imported $leftover $import_error $reasons)
+    if not $leftover {
+      let extras = (if $imported > 0 { copy-extras $ctx $library_album.id $staged } else { "" })
+      return {status: $outcome.status, reason: (join-reasons [$outcome.reason $extras]), target: "", placed: true, settled: true}
+    }
+
+    # Named as Lidarr would name the album when it is in the library, so a later
+    # import or rescan sees one folder rather than two.
+    let folder = (if $library_album == null {
+      {album: $row.album, year: $row.year}
+    } else {
+      let year = (four-digit-year ($library_album | get -o releaseDate | default ""))
+      {album: (sanitize $library_album.title), year: (if $year == "" { $row.year } else { $year })}
+    })
+    let artist_dir = (to-host $ctx $home.artist.path)
+    let placed = (place-result $outcome.status $outcome.reason $staged ($artist_dir | path join (album-folder $folder.album $folder.year)))
+    if not $placed.placed { return $placed }
+    let refresh = (try {
+      lidarr-post $ctx.url $ctx.key "/command" {name: "RefreshArtist", artistId: $home.artist.id} --max-time 30sec | ignore
+      ""
+    } catch {|e|
+      $"RefreshArtist failed: ($e.msg)"
+    })
+    $placed | update reason (join-reasons [$placed.reason $refresh])
+  } catch {|e|
+    dbg $"register-and-place error: ($e.msg)"
+    let reason = $"Lidarr error: ($e.msg)"
+    if (has-audio $staged) {
+      place-result "error" $reason $staged $legacy
+    } else {
+      {status: "error", reason: $reason, target: "", placed: true, settled: true}
+    }
+  }
+}
+
+# Interactive mode's registration: the files are placed over ssh by the caller,
+# so this only makes sure the release's artists are in Lidarr. Never throws.
+def register-artists [ctx: any, row: record]: nothing -> record<status: string, reason: string> {
+  if $ctx == null { return {status: "skipped", reason: ""} }
+  let unavailable = ($ctx | get -o error)
+  if $unavailable != null { return {status: "error", reason: $unavailable} }
+
+  try {
+    let found = (resolve-and-ensure $ctx $row null --no-wait)
+    if $found.res.method == "none" {
+      {status: "not-in-musicbrainz", reason: (join-reasons $found.res.notes)}
+    } else if ($found.ensured | is-empty) {
+      {status: "error", reason: (join-reasons $found.problems)}
+    } else {
+      {status: "artist-only", reason: (join-reasons ($found.res.notes ++ $found.problems))}
+    }
+  } catch {|e|
+    dbg $"register-artists error: ($e.msg)"
+    {status: "error", reason: $"Lidarr error: ($e.msg)"}
   }
 }
 
@@ -298,6 +910,7 @@ def main [
   input_dir: path = "."        # directory of Bandcamp .zip files
   --host: string = "atlas"     # ssh target (also the Lidarr host)
   --lidarr-url: string = "http://atlas:8686"
+  --lidarr-metadata-profile: string = "Studio Albums + EPs + Singles"
   --music-root: string = "/data/music"
   --dry-run                    # preview the plan, transfer nothing
   --no-lidarr                  # skip Lidarr; just place files for Navidrome
@@ -364,16 +977,15 @@ def main [
   } else {
     let key = (lidarr-key $host)
     if $key == null {
-      print -e $"(ansi yellow)⚠ couldn't read Lidarr API key from ($host); registering nothing.(ansi reset)"
-      null
+      {error: $"couldn't read the Lidarr API key from ($host)"}
     } else {
-      let ctx = (lidarr-context $lidarr_url $key)
-      if $ctx == null {
-        print -e $"(ansi yellow)⚠ Lidarr API at ($lidarr_url) unreachable; registering nothing.(ansi reset)"
-      }
-      $ctx
+      lidarr-context $lidarr_url $key $lidarr_metadata_profile $music_root "" ""
     }
   })
+  let preflight = ($lidarr | get -o error)
+  if $preflight != null {
+    print -e $"(ansi yellow)⚠ ($preflight); registering nothing.(ansi reset)"
+  }
 
   let results = (
     $albums
@@ -394,17 +1006,14 @@ def main [
           print -e $"(ansi red)✗ rsync failed for ($a.artist) — ($a.album); skipping Lidarr.(ansi reset)"
         }
 
-        # Registering an artist whose files didn't land would tell Lidarr to scan
-        # an empty folder, so gate it on a successful transfer.
-        let lid = (if not $transferred {
-          "skipped"
-        } else if $lidarr == null {
-          "skipped"
+        # Registering an artist whose files didn't land would catalog music that
+        # isn't there, so gate it on a successful transfer.
+        let reg = (if $transferred {
+          register-artists $lidarr $a
         } else {
-          let r = (lidarr-register $lidarr_url $lidarr.key $lidarr.root $lidarr.qid $lidarr.mid $a.artist)
-          $r.status
+          {status: "error", reason: "transfer failed"}
         })
-        { artist: $a.artist, album: $a.album, transferred: $transferred, lidarr: $lid }
+        { artist: $a.artist, album: $a.album, transferred: $transferred, status: $reg.status, reason: $reg.reason }
       }
   )
 
@@ -413,7 +1022,10 @@ def main [
   print ($results)
   let ok = ($results | where transferred)
   let failed = ($results | where not transferred)
-  let unmatched = ($results | where lidarr == "no-match")
+  for r in ($results | where reason != "") {
+    print -e $"(ansi yellow)($r.artist) — ($r.album): ($r.reason)(ansi reset)"
+  }
+  let unmatched = ($results | where status == "not-in-musicbrainz")
   if ($unmatched | is-not-empty) {
     print $"(ansi yellow)($unmatched | length) artist\(s\) not in MusicBrainz — placed for Navidrome, not catalogued in Lidarr.(ansi reset)"
   }
@@ -427,6 +1039,14 @@ def main [
 # --- batch mode (systemd service on atlas) ------------------------------------
 # Output here is deliberately plain — it lands in the journal, where ansi
 # escapes render as literal garbage.
+
+# A fresh directory under the batch's scratch space. A release whose Lidarr
+# import never settled keeps its staged files, so a name derived from the item
+# (or from a counter that restarts each pass) could hand those files to the next
+# release.
+def staging-dir [work: string]: nothing -> string {
+  mktemp -d --tmpdir-path $work stage.XXXXXX
+}
 
 # Collisions (a re-dropped zip) get a timestamp prefix so an earlier archived
 # or quarantined copy is never clobbered.
@@ -453,53 +1073,50 @@ def import-one [
   failed_dir: string
   archive_dir: string
   music_root: string
-  lidarr_url: string
   lidarr: any
 ]: nothing -> record {
   let name = ($zip_path | path basename)
-  let skipped = { item: $name, kind: "zip", artist: null, album: null, imported: false, lidarr: "skipped" }
+  let failure = {|reason, extra|
+    quarantine $zip_path $failed_dir $reason
+    { item: $name, kind: "zip", artist: null, album: null, imported: false, status: "error", reason: $reason } | merge $extra
+  }
 
   # A truncated upload eventually settles (its mtime stops moving) but fails
   # the integrity test; quarantining it here is what terminates the retry loop.
   let test = (^unzip -qq -t $zip_path | complete)
   if $test.exit_code != 0 {
-    quarantine $zip_path $failed_dir "corrupt or truncated zip"
-    return $skipped
+    return (do $failure "corrupt or truncated zip" {})
   }
 
-  let dest = ($work | path join ($name | str replace -r '(?i)\.zip$' ''))
+  # The stem is kept as the leaf: describe-album falls back to it when tags are thin.
+  let slot = (staging-dir $work)
+  let dest = ($slot | path join ($name | str replace -r '(?i)\.zip$' ''))
   mkdir $dest
   let ext = (^unzip -q -o $zip_path -d $dest | complete)
   if $ext.exit_code != 0 {
-    rm -rf $dest
-    quarantine $zip_path $failed_dir "extraction failed"
-    return $skipped
+    rm -rf $slot
+    return (do $failure "extraction failed" {})
   }
 
   let row = (describe-album $dest)
   if $row == null {
-    rm -rf $dest
-    quarantine $zip_path $failed_dir "no audio files inside"
-    return $skipped
+    rm -rf $slot
+    return (do $failure "no audio files inside" {})
   }
 
-  let target = $"($music_root)/($row.artist)/($row.album)"
-  print $"→ ($row.artist) — ($row.album) \(($row.tracks) tracks\) -> ($target)"
-  let xfer = (^rsync -a --mkpath $"($row.src)/" $"($target)/" | complete)
-  rm -rf $dest
-  if $xfer.exit_code != 0 {
-    quarantine $zip_path $failed_dir $"rsync to ($target) failed: ($xfer.stderr | str trim | str substring 0..120)"
-    return ($skipped | merge { artist: $row.artist, album: $row.album })
+  print $"→ ($row.artist) — ($row.album) \(($row.tracks) tracks\)"
+  let res = (register-and-place $lidarr $row $row.src $music_root)
+  dbg $"($name): ($res.status) -> ($res.target)"
+  # Lidarr may still be moving the staged files, so they stay until the batch's
+  # own cleanup.
+  if $res.settled { rm -rf $slot }
+  let outcome = {artist: $row.artist, album: $row.album}
+  if not $res.placed {
+    return (do $failure $res.reason $outcome)
   }
-
-  let lid = (if $lidarr == null {
-    "skipped"
-  } else {
-    (lidarr-register $lidarr_url $lidarr.key $lidarr.root $lidarr.qid $lidarr.mid $row.artist).status
-  })
 
   mv $zip_path (unique-dest $archive_dir $name)
-  { item: $name, kind: "zip", artist: $row.artist, album: $row.album, imported: true, lidarr: $lid }
+  { item: $name, kind: "zip", artist: $row.artist, album: $row.album, imported: true, status: $res.status, reason: $res.reason }
 }
 
 # Bucket one incoming/ entry by how it should be handled. The watch glob
@@ -518,15 +1135,17 @@ def classify [entry: record]: nothing -> string {
 }
 
 # Import loose audio files. Tracks are grouped by their derived Artist/Album
-# before transfer so several singles bought off the same release land in one
-# directory and Lidarr is asked about each artist once, not once per file.
-# Like import-one, every path out of here moves each file out of incoming/.
+# before filing so several singles bought off the same release are resolved
+# once and land in one directory, not one-by-one. Each group is copied into a
+# staging folder first: Lidarr moves the files it imports, and the originals
+# still have to reach archive/ (or failed/). Like import-one, every path out of
+# here moves each file out of incoming/.
 def import-singles [
   files: list<string>            # absolute paths of settled loose audio files
+  work: string
   failed_dir: string
   archive_dir: string
   music_root: string
-  lidarr_url: string
   lidarr: any
 ]: nothing -> list<record> {
   let groups = (
@@ -538,30 +1157,76 @@ def import-singles [
   $groups
   | transpose _key members
   | each {|g|
-    let lead = ($g.members | first)
-    let paths = ($g.members | get path)
-    let target = $"($music_root)/($lead.artist)/($lead.album)"
-    print $"→ ($lead.artist) — ($lead.album) \(($paths | length) single\(s\)\) -> ($target)"
-
-    let xfer = (^rsync -a --mkpath ...$paths $"($target)/" | complete)
-    if $xfer.exit_code != 0 {
-      $g.members | each {|m|
-        quarantine $m.path $failed_dir $"rsync to ($target) failed: ($xfer.stderr | str trim | str substring 0..120)"
-        { item: ($m.path | path basename), kind: "single", artist: $m.artist, album: $m.album, imported: false, lidarr: "skipped" }
-      }
-    } else {
-      let lid = (if $lidarr == null {
-        "skipped"
-      } else {
-        (lidarr-register $lidarr_url $lidarr.key $lidarr.root $lidarr.qid $lidarr.mid $lead.artist).status
-      })
-      $g.members | each {|m|
-        mv $m.path (unique-dest $archive_dir ($m.path | path basename))
-        { item: ($m.path | path basename), kind: "single", artist: $m.artist, album: $m.album, imported: true, lidarr: $lid }
+    let members = $g.members
+    let staged = (staging-dir $work)
+    try {
+      import-single-group $members $staged $failed_dir $archive_dir $music_root $lidarr
+    } catch {|e|
+      let reason = $"unexpected error: ($e.msg | str substring 0..120)"
+      $members | each {|m|
+        if ($m.path | path exists) { quarantine $m.path $failed_dir $reason }
+        { item: ($m.path | path basename), kind: "single", artist: $m.artist, album: $m.album, imported: false, status: "error", reason: $reason }
       }
     }
   }
   | flatten
+}
+
+# One Artist/Album group of loose tracks. The staging copy is only deleted once
+# Lidarr is known to be done with it.
+def import-single-group [
+  members: list<record>
+  staged: string
+  failed_dir: string
+  archive_dir: string
+  music_root: string
+  lidarr: any
+]: nothing -> list<record> {
+  let lead = ($members | first)
+  print $"→ ($lead.artist) — ($lead.album) \(($members | length) single\(s\)\)"
+
+  for m in $members { cp $m.path $staged }
+
+  let row = {artist: $lead.artist, album: $lead.album, year: ""}
+  let res = (if $lead.album == $SINGLES_ALBUM {
+    # A tagless single's "Singles" album names nothing a search could match.
+    register-and-place $lidarr $row $staged $music_root --album-lookup {|term| [] }
+  } else {
+    register-and-place $lidarr $row $staged $music_root
+  })
+  dbg $"($lead.artist) / ($lead.album): ($res.status) -> ($res.target)"
+  if $res.settled { rm -rf $staged }
+
+  $members | each {|m|
+    let base = {item: ($m.path | path basename), kind: "single", artist: $m.artist, album: $m.album}
+    if $res.placed {
+      mv $m.path (unique-dest $archive_dir ($m.path | path basename))
+      $base | merge {imported: true, status: $res.status, reason: $res.reason}
+    } else {
+      quarantine $m.path $failed_dir $res.reason
+      $base | merge {imported: false, status: $res.status, reason: $res.reason}
+    }
+  }
+}
+
+# The Lidarr context for a batch run: null only under --no-lidarr, and {error}
+# when the preflight fails, so every release reports why it was filed without
+# Lidarr.
+def batch-lidarr-context [
+  no_lidarr: bool
+  config: string
+  url: string
+  profile: string
+  music_root: string
+  watch_dir: string
+  staging_path: string
+]: nothing -> any {
+  if $no_lidarr { return null }
+  if not ($config | path exists) { return {error: $"($config) not found"} }
+  let key = (parse-api-key (open --raw $config))
+  if $key == null { return {error: $"no ApiKey in ($config)"} }
+  dbg $"API key read from ($config): length ($key | str length)"
+  lidarr-context $url $key $profile $music_root $watch_dir $staging_path
 }
 
 # Non-interactive drop-directory importer, run on the media host itself by a
@@ -582,6 +1247,8 @@ def "main batch" [
   --music-root: string = "/data/music"
   --lidarr-url: string = "http://127.0.0.1:8686"
   --lidarr-config: string = "/data/apps/lidarr/config.xml"  # local config.xml holding the API key
+  --lidarr-metadata-profile: string = "Studio Albums + EPs + Singles"  # profile new artists are added with, by name
+  --lidarr-staging-path: string = "/downloads/bandcamp"  # where Lidarr sees the watch dir
   --no-lidarr                    # skip Lidarr; just place files for Navidrome
   --settle-seconds: int = 60     # a zip is safe to touch once its mtime is at least this old
   --max-wait-seconds: int = 900  # stop waiting for unsettled zips after this long
@@ -597,32 +1264,30 @@ def "main batch" [
   if ($work | path exists) { rm -rf $work }
   mkdir $work
 
-  let lidarr = (if $no_lidarr {
-    null
-  } else if not ($lidarr_config | path exists) {
-    print -e $"⚠ ($lidarr_config) not found; importing without Lidarr registration."
-    null
-  } else {
-    let key = (parse-api-key (open --raw $lidarr_config))
-    if $key == null {
-      print -e $"⚠ no ApiKey in ($lidarr_config); importing without Lidarr registration."
-      null
-    } else {
-      dbg $"API key read from ($lidarr_config): length ($key | str length)"
-      let ctx = (lidarr-context $lidarr_url $key)
-      if $ctx == null {
-        print -e $"⚠ Lidarr API at ($lidarr_url) unreachable; importing without Lidarr registration."
-      }
-      $ctx
-    }
-  })
+  let preflight = {||
+    batch-lidarr-context $no_lidarr $lidarr_config $lidarr_url $lidarr_metadata_profile $music_root $watch_dir $lidarr_staging_path
+  }
+  mut lidarr = (do $preflight)
+  let failure = ($lidarr | get -o error)
+  if $failure != null {
+    print -e $"⚠ ($failure); importing without Lidarr."
+  }
 
   let started = (date now)
   mut results = []
   mut stuck = false
+  mut pass = 0
   loop {
     let entries = (ls $incoming)
     if ($entries | is-empty) { break }
+
+    # A run can outlast a Lidarr outage, so a failed preflight is retried on
+    # every later pass rather than costing the whole run its Lidarr import.
+    if $pass > 0 and ($lidarr | get -o error) != null {
+      $lidarr = (do $preflight)
+      if ($lidarr | get -o error) == null { print "Lidarr is reachable again; importing through it." }
+    }
+    $pass += 1
 
     let now = (date now)
     let cutoff = ($now - ($settle_seconds * 1sec))
@@ -636,12 +1301,13 @@ def "main batch" [
       # An unexpected error must not leave the zip in incoming/ (see the
       # contract above), so even the catch-all quarantines.
       let row = (try {
-        import-one $z.name $work $failed_dir $archive_dir $music_root $lidarr_url $lidarr
+        import-one $z.name $work $failed_dir $archive_dir $music_root $lidarr
       } catch {|e|
+        let reason = $"unexpected error: ($e.msg | str substring 0..120)"
         if ($z.name | path exists) {
-          quarantine $z.name $failed_dir $"unexpected error: ($e.msg | str substring 0..120)"
+          quarantine $z.name $failed_dir $reason
         }
-        { item: ($z.name | path basename), kind: "zip", artist: null, album: null, imported: false, lidarr: "skipped" }
+        { item: ($z.name | path basename), kind: "zip", artist: null, album: null, imported: false, status: "error", reason: $reason }
       })
       $results = ($results | append $row)
     }
@@ -651,13 +1317,14 @@ def "main batch" [
     let singles = ($ready | where kind == "single" | get name)
     if ($singles | is-not-empty) {
       let rows = (try {
-        import-singles $singles $failed_dir $archive_dir $music_root $lidarr_url $lidarr
+        import-singles $singles $work $failed_dir $archive_dir $music_root $lidarr
       } catch {|e|
+        let reason = $"unexpected error: ($e.msg | str substring 0..120)"
         $singles | each {|f|
           if ($f | path exists) {
-            quarantine $f $failed_dir $"unexpected error: ($e.msg | str substring 0..120)"
+            quarantine $f $failed_dir $reason
           }
-          { item: ($f | path basename), kind: "single", artist: null, album: null, imported: false, lidarr: "skipped" }
+          { item: ($f | path basename), kind: "single", artist: null, album: null, imported: false, status: "error", reason: $reason }
         }
       })
       $results = ($results | append $rows)
@@ -665,7 +1332,7 @@ def "main batch" [
 
     for o in ($ready | where kind == "other") {
       quarantine $o.name $failed_dir "no importer for this file type"
-      $results = ($results | append { item: ($o.name | path basename), kind: "other", artist: null, album: null, imported: false, lidarr: "skipped" })
+      $results = ($results | append { item: ($o.name | path basename), kind: "other", artist: null, album: null, imported: false, status: "error", reason: "no importer for this file type" })
     }
 
     # Contract guard: a handler that returned without moving its entry out
@@ -694,13 +1361,62 @@ def "main batch" [
     if $stuck { exit 1 }
     return
   }
-  print ($results | select item kind artist album imported lidarr)
+  print ($results | select item kind artist album imported status reason)
+  # A reason is too long for a table cell; the journal gets each one whole.
+  for r in ($results | where reason != "") {
+    print -e $"($r.item): ($r.status) — ($r.reason)"
+  }
   let failed_count = ($results | where imported == false | length)
   let ok_count = (($results | length) - $failed_count)
-  let unmatched = ($results | where lidarr == "no-match" | length)
-  if $unmatched > 0 {
-    print $"($unmatched) artist\(s\) not in MusicBrainz — placed for Navidrome only."
-  }
-  print $"✓ ($ok_count) imported, ($failed_count) quarantined."
+  let by_status = ($results | get status | uniq --count | each {|c| $"($c.count) ($c.value)" } | str join ", ")
+  print $"✓ ($ok_count) imported, ($failed_count) quarantined \(($by_status)\)."
   if $failed_count > 0 or $stuck { exit 1 }
+}
+
+# --- resolve (read-only diagnostic) -------------------------------------------
+
+# Show which MusicBrainz artists a purchase would be filed under and whether
+# each is already in Lidarr. Only GETs are issued, so it is safe to run against
+# the live instance.
+def "main resolve" [
+  credit: string                 # artist credit as Bandcamp shows it
+  album: string
+  --lidarr-url: string = "http://127.0.0.1:8686"
+  --lidarr-config: string = "/data/apps/lidarr/config.xml"  # local config.xml holding the API key
+  --lidarr-metadata-profile: string = "Studio Albums + EPs + Singles"
+] {
+  if not ($lidarr_config | path exists) {
+    print -e $"⚠ ($lidarr_config) not found."
+    exit 1
+  }
+  let key = (parse-api-key (open --raw $lidarr_config))
+  if $key == null {
+    print -e $"⚠ no ApiKey in ($lidarr_config)."
+    exit 1
+  }
+  let ctx = (lidarr-context $lidarr_url $key $lidarr_metadata_profile "" "" "")
+  let unavailable = ($ctx | get -o error)
+  if $unavailable != null {
+    print -e $"⚠ ($unavailable)"
+    exit 1
+  }
+
+  let lookups = (lidarr-lookups $ctx)
+  let catalog = (lidarr-get $ctx.url $ctx.key "/artist" --max-time 30sec)
+  let res = (resolve-release $credit $album $lookups.album $lookups.artist ($catalog | get foreignArtistId))
+  let report = {
+    method: $res.method
+    notes: $res.notes
+    album: ($res.album | if $in == null { null } else { select -o title foreignAlbumId albumType releaseDate })
+    artists: ($res.artists | each {|a|
+      let known = ($catalog | where foreignArtistId == $a.foreignArtistId | get -o 0)
+      {
+        artistName: $a.artistName
+        foreignArtistId: $a.foreignArtistId
+        in_lidarr: ($known != null)
+        lidarr_id: ($known | get -o id)
+      }
+    })
+  }
+  print ($report | table --expand)
 }
