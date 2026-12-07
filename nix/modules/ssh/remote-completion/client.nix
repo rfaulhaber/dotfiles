@@ -35,8 +35,17 @@
     (lib.concatMapStrings (name: "${name} ${hostKeys.${name}}\n") cfg.hosts);
 
   settings = {
-    inherit (cfg) commands keyFile timeout maxEntries;
+    inherit (cfg) commands keyFile timeout maxEntries sshCommands;
     user = config.user.name;
+    # Where the fleet's NixOS hosts keep commands and unit files. Every system
+    # unit is linked into /etc/systemd/system, so listing it covers them all.
+    commandDirs = [
+      "/run/wrappers/bin"
+      "/etc/profiles/per-user/${config.user.name}/bin"
+      "/run/current-system/sw/bin"
+    ];
+    unitDirs = ["/etc/systemd/system" "/run/systemd/transient"];
+    userUnitDirs = ["/etc/systemd/user" "~/.config/systemd/user"];
     hosts = lib.foldl' (acc: name: acc // aliasesFor name) {} cfg.hosts;
     ssh = "${pkgs.openssh}/bin/ssh";
     timeoutBin = "${pkgs.coreutils}/bin/timeout";
@@ -83,6 +92,17 @@ in {
       description = "Commands whose `host:path` arguments complete remotely.";
       type = types.listOf types.str;
       default = ["scp" "rsync" "sftp"];
+    };
+
+    sshCommands = mkOption {
+      description = ''
+        Also complete the remote command of `ssh host '…'`: command names,
+        systemd units after `journalctl -u` or a systemctl verb, paths, and
+        flags. Units are the installed ones, not the running ones, because the
+        completion key can only list directories.
+      '';
+      type = types.bool;
+      default = false;
     };
 
     timeout = mkOption {

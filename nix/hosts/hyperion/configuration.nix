@@ -190,6 +190,7 @@
           remoteCompletion = {
             enable = true;
             hosts = ["atlas" "vulcan" "janus" "pallas" "hecate"];
+            sshCommands = true;
           };
         };
       };
