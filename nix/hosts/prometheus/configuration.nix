@@ -58,6 +58,7 @@
         server = {
           enable = true;
           port = 13571;
+          remoteCompletion.enable = true;
         };
       };
       netbird = {

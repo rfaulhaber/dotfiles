@@ -127,6 +127,7 @@
         enable = true;
         server = {
           enable = true;
+          remoteCompletion.enable = true;
           extraConfig = ''
             MaxStartups 30:30:60
           '';

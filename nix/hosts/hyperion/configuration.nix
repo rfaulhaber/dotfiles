@@ -187,6 +187,10 @@
         client = {
           enable = true;
           deployAgent.enable = true;
+          remoteCompletion = {
+            enable = true;
+            hosts = ["atlas" "vulcan" "janus" "pallas" "hecate"];
+          };
         };
       };
       yubikey.enable = true;

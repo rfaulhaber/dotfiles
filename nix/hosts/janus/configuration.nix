@@ -51,6 +51,7 @@ in {
         server = {
           enable = true;
           port = 6674;
+          remoteCompletion.enable = true;
           # Overlay-only: ens3 faces the internet, and the provider's web
           # console is the fallback if netbird is down.
           allowedSources = [];

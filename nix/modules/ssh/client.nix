@@ -41,35 +41,8 @@ in {
       ForwardAgent = deployAgentSocket;
     };
     hostKeys = import ./host-keys.nix;
-    netbirdName = name: "${name}.netbird.selfhosted";
-    # Where each host's sshd listens. janus has no LAN address because it
-    # accepts SSH only over netbird.
-    fleet = {
-      atlas = {
-        address = "192.168.0.3";
-        port = 10222;
-      };
-      hecate = {
-        address = "192.168.0.77";
-        port = 17263;
-      };
-      janus = {
-        address = null;
-        port = 6674;
-      };
-      pallas = {
-        address = "192.168.0.2";
-        port = 12981;
-      };
-      prometheus = {
-        address = "192.168.0.228";
-        port = 13571;
-      };
-      vulcan = {
-        address = "192.168.0.105";
-        port = 13308;
-      };
-    };
+    inherit (import ./fleet.nix) netbirdName;
+    fleet = (import ./fleet.nix).hosts;
     # An unknown or changed host key fails outright instead of prompting: a
     # prompt accepted for an impostor would hand it the forwarded agent.
     fleetAlias = name: hostName: {
