@@ -240,6 +240,13 @@ let res = (call $"register-and-place null ($row) '($staged)' '($blocker)'")
 assert equal $res.status "error"
 assert equal $res.placed false
 assert ($res.reason | str contains "placing files")
+print "staging-dir never hands out a directory an earlier release left behind"
+let first = (call $"staging-dir '($place_dir)'")
+touch ($first | path join stale.flac)
+let second = (call $"staging-dir '($place_dir)'")
+assert ($first != $second)
+assert equal (ls $second | length) 0
+assert ($"($first)/stale.flac" | path exists)
 rm -r $place_dir
 
 print "all tests passed"
