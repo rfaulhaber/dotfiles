@@ -35,6 +35,11 @@ print "credit-groupings treats separators case-insensitively and x only as a sta
 assert equal (call 'credit-groupings "A X B"') ["A" "B"]
 assert equal (call 'credit-groupings "A FEAT. B"') ["A" "B"]
 
+print "credit-groupings treats a credit with an empty part as unsplittable"
+assert equal (call 'credit-groupings "A &"') []
+assert equal (call 'credit-groupings "& B"') []
+assert equal (call 'credit-groupings "A && B"') []
+
 let none_fx = '{|term| [] }'
 
 print "an album match yields that album and its artist"
@@ -79,6 +84,13 @@ print "a part is accepted only on an exact normalized match"
 let artist_fx = '{|term| {"Lila": [{artistName: "Lila Downs", foreignArtistId: "ld"}]} | get -o $term | default [] }'
 let res = (call $"resolve-release 'Lila & Pat' 'X' ($none_fx) ($artist_fx)")
 assert equal $res.method "none"
+
+print "a separator word at the edge of a credit or beside a hyphen never leaves a fragment to register"
+for case in [["X Ambassadors" "Ambassadors"] ["Malcolm X" "Malcolm"] ["X-Ray Spex" "Ray Spex"]] {
+  let artist_fx = $'{|term| {"($case.1)": [{artistName: "($case.1)", foreignArtistId: "f"}]} | get -o $term | default [] }'
+  let res = (call $"resolve-release '($case.0)' 'X' ($none_fx) ($artist_fx)")
+  assert equal $res.method "none" $"($case.0) should not resolve to a fragment"
+}
 
 print "no match returns none with no artists"
 let res = (call $"resolve-release 'Nobody' 'Nothing' ($none_fx) ($none_fx)")

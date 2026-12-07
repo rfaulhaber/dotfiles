@@ -215,19 +215,22 @@ def normalize-name [s: string]: nothing -> string {
   $s | str lowercase | str replace -a -r '[^\p{L}\p{N}]+' ' ' | str trim
 }
 
-# Credit separators, matched as whole words so "Xiu Xiu" and "Andrew" survive
-# intact. The regex crate has no lookaround, hence \b rather than a lookbehind.
-const CREDIT_SEPARATOR = '(?i)(\s*(?:[&,]|\b(?:x|feat|ft|and|with)\b\.?)\s*)'
+# Credit separators. Symbols split anywhere; words split only with whitespace on
+# both sides, so "Xiu Xiu", "Andrew", "Malcolm X" and "X-Ray Spex" stay whole.
+const CREDIT_SEPARATOR = '(?i)(\s*[&,]\s*|\s+(?:x|feat\.?|ft\.?|and|with)\s+)'
 
 # Every contiguous run of credit parts as {start, end, text}, longest first and
 # then left to right, excluding the whole credit. The text keeps the original
-# separators so it reads as the credit did.
+# separators so it reads as the credit did. A credit that splits into any empty
+# part ("A &", "A && B") is malformed, and its fragments would register the
+# wrong artist, so it yields no runs.
 def credit-runs [credit: string]: nothing -> list<record> {
   # Marking each separator lets one split yield alternating part/separator
   # segments without losing the separators' original text.
   let segs = ($credit | str replace -a -r $CREDIT_SEPARATOR "\u{1}${1}\u{1}" | split row "\u{1}")
   let count = (($segs | length) // 2) + 1
   let parts = (0..<$count | each {|i| $segs | get ($i * 2) })
+  if ($parts | any {|p| ($p | str trim) == "" }) { return [] }
 
   $count..1
   | where {|len| $len < $count }
@@ -235,14 +238,10 @@ def credit-runs [credit: string]: nothing -> list<record> {
     0..($count - $len)
     | each {|start|
       let end = ($start + $len - 1)
-      let text = ($segs | slice ($start * 2)..($end * 2) | str join)
-      let blank = ($parts | slice $start..$end | any {|p| ($p | str trim) == "" })
-      {start: $start, end: $end, text: $text, blank: $blank}
+      {start: $start, end: $end, text: ($segs | slice ($start * 2)..($end * 2) | str join)}
     }
   }
   | flatten
-  | where {|r| not $r.blank }
-  | select start end text
 }
 
 def credit-groupings [credit: string]: nothing -> list<string> {
