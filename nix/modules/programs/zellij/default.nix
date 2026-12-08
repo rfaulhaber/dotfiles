@@ -112,6 +112,22 @@ in {
             };
           };
           mouse_mode = cfg.mouse;
+          # zellij's default Ctrl+click on pane content starts drawing a
+          # floating pane, even over an app that asked for the mouse, so the
+          # click never reaches it. Claude Code's fullscreen TUI opens links on
+          # Ctrl+click (inside zellij it can't identify ghostty, whose plain
+          # click it would otherwise accept), and ghostty can't open them itself
+          # because zellij's mouse capture suppresses its link detection unless
+          # Shift is held. `app_first` hands the click to an app that wants the
+          # mouse and keeps drawing panes everywhere else.
+          mousebinds.shared.bind = {
+            _args = ["Ctrl Left"];
+            _props = {
+              on = "content";
+              app_first = true;
+            };
+            DrawFloatingPane = {};
+          };
           theme = themeName;
           themes.${themeName} = themeColors;
         }

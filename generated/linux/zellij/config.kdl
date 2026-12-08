@@ -19,6 +19,13 @@ keybinds {
 	unbind "Ctrl g"
 }
 mouse_mode true
+mousebinds {
+	shared {
+		bind "Ctrl Left" app_first=true on="content" {
+			DrawFloatingPane
+		}
+	}
+}
 theme "base16"
 themes {
 	base16 {

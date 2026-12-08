@@ -59,6 +59,18 @@
     "\tunbind \"Ctrl g\""
     "}"
   ];
+
+  # Mirrors the Ctrl+click override in modules/programs/zellij/default.nix,
+  # which explains it; keep both in sync.
+  mousebindsBlock = concatStringsSep "\n" [
+    "mousebinds {"
+    "\tshared {"
+    "\t\tbind \"Ctrl Left\" app_first=true on=\"content\" {"
+    "\t\t\tDrawFloatingPane"
+    "\t\t}"
+    "\t}"
+    "}"
+  ];
 in {
   config =
     concatStringsSep "\n" (
@@ -75,6 +87,7 @@ in {
           then "true"
           else "false"
         }"
+        mousebindsBlock
         "theme \"${themeName}\""
         themeBlock
       ]
