@@ -367,7 +367,7 @@ in {
         nixpkgs.overlays = [inputs.claude-code.overlays.default];
 
         user.packages = with pkgs; [
-          # security-guidance's hooks look for python3 on PATH.
+          # The usage-review skill's extraction scripts run under python3.
           python3
           sshBash
         ];
@@ -388,6 +388,7 @@ in {
               pr = "";
             };
             tui = "fullscreen";
+            editorMode = "vim";
             remoteControlAtStartup = false;
             agentPushNotifEnabled = true;
             awaySummaryEnabled = true;
@@ -461,18 +462,12 @@ in {
             # Every enabled plugin's skill and agent descriptions ride along in
             # every request, so a plugin earns its place by being invoked.
             fromMarketplace inputs.claude-plugins-official [
-              "claude-code-setup"
-              "code-review"
               "explanatory-output-style"
               "frontend-design"
-              "ralph-loop"
-              "security-guidance"
-              "skill-creator"
             ]
             // {
               # Repositories that are a single plugin at their root.
               superpowers = "${inputs.superpowers}";
-              agent-skills = "${inputs.addy-agent-skills}";
             };
 
           # The official marketplace's *-lsp plugins are README-only: their server

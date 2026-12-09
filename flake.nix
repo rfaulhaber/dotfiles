@@ -56,10 +56,6 @@
       url = "github:obra/superpowers";
       flake = false;
     };
-    addy-agent-skills = {
-      url = "github:addyosmani/agent-skills";
-      flake = false;
-    };
 
     # TODO consider using stylix
     # currently, a wallpaper is required with stylix. this is problematic

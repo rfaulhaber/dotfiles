@@ -1,21 +1,5 @@
 {
   "nodes": {
-    "addy-agent-skills": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796276778,
-        "narHash": "sha256-AjTH0d/+BcRkmM1Ltzxl8XqJ98ZxBSl5RF6TbUrpgPA=",
-        "owner": "addyosmani",
-        "repo": "agent-skills",
-        "rev": "57d90c8b288b6d87787e6451f24af6e095ef4488",
-        "type": "github"
-      },
-      "original": {
-        "owner": "addyosmani",
-        "repo": "agent-skills",
-        "type": "github"
-      }
-    },
     "archivr": {
       "inputs": {
         "flake-parts": [
@@ -1127,7 +1111,6 @@
     },
     "root": {
       "inputs": {
-        "addy-agent-skills": "addy-agent-skills",
         "archivr": "archivr",
         "base16": "base16",
         "claude-code": "claude-code",
