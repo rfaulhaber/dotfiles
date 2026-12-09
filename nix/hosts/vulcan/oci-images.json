@@ -8,29 +8,19 @@
   "plex": {
     "image": {
       "version": "latest",
-      "digest": "sha256:1e9b3d440cae2c514a0d59d75171d49596f2da40acb013a1dd364155b8060574"
+      "digest": "sha256:45555824a9d1559dea24d68a41fa2feed4dfccd584a87314530add33585451ea"
     }
   },
   "jellyfin": {
     "image": {
       "version": "latest",
-      "digest": "sha256:9f26191bf81291cc4b5daf8459813b28bbeec8f3ded052d0c17cba892b261f6d"
+      "digest": "sha256:649412fe26b130d0c1bb534d815f411f9cbf220f4fb4bb1d70b18d1c2a48f760"
     }
   },
   "newt": {
     "image": {
       "version": "latest",
-      "digest": "sha256:03561e3f3d10b94ee7839318ae46e5acf8b4431550ea1d0e15666ab60caa2e43"
-    }
-  },
-  "forgejo-runner": {
-    "runners": {
-      "default": {
-        "image": {
-          "version": "13.2.2",
-          "digest": "sha256:a8543a45fe62bebef0534d5c223cf485d3294e6dd2e42a82dbcbfd40c54a6a22"
-        }
-      }
+      "digest": "sha256:477f1929fc9e2c7180e776d16b0c6b69a6603e5fadf07035ff09e9fa69680a06"
     }
   },
   "podman-exporter": {

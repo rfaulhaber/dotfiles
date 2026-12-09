@@ -2,8 +2,8 @@
   "pangolin": {
     "images": {
       "pangolin": {
-        "version": "1.27.2",
-        "digest": "sha256:c239b2f2e84a444f67ff0f61671fe6955308fda8212a2a8009f462f44cd34796"
+        "version": "1.28.2",
+        "digest": "sha256:3f6f057c912f0527c5082e415749e633b3e32f0135233acaa4ab703d6885610f"
       },
       "gerbil": {
         "version": "latest",
@@ -11,7 +11,7 @@
       },
       "traefik": {
         "version": "v3.7",
-        "digest": "sha256:8301d6f60957a422f98918aacf2b01482abde3e74ead3719aabdb7c64045fe28"
+        "digest": "sha256:8771d62653c04d3de87c50268eae1a37506c4b3e70fa7a16cd2bfb5e45c38ee3"
       }
     }
   },
@@ -19,19 +19,19 @@
     "images": {
       "dashboard": {
         "version": "latest",
-        "digest": "sha256:0b06599c1ce9b91448faf3fae682fe66603c67034b2bd093dc66165283d031cd"
+        "digest": "sha256:4ffc76afda0c0d8cf4de9cea50a293b4760e139d59c43f8a8080920eea307bd1"
       },
       "signal": {
         "version": "latest",
-        "digest": "sha256:01cd37b0c8a923d4b295a9ee57c540c46b815a67b064c37eaa2689c31b0ae5aa"
+        "digest": "sha256:029150496719ba634f58970b8c98f03481900c7548c020a29b7fb3c0b4aa03a1"
       },
       "relay": {
         "version": "latest",
-        "digest": "sha256:8fe0bec169a2889b80124b5835733b70bb33efd0da1166f50b55fbc233cfb158"
+        "digest": "sha256:40867fba22fea158404f8382d06537df7de91dfa606c846fe82f7bc433aab23b"
       },
       "management": {
         "version": "latest",
-        "digest": "sha256:608c638914440799bf811bed9642ded3ffbd1f4294b5d70c69e8ac8cf867ef2e"
+        "digest": "sha256:4ce96a0460249b6106f12de166f087bc991e3aafd752ded94abdb73b66f4e425"
       },
       "coturn": {
         "version": "latest",
@@ -54,13 +54,13 @@
   "crowdsec": {
     "image": {
       "version": "latest",
-      "digest": "sha256:65b74942f7e7ed5c60fde4ac15fc4ba715904c398c8b16dd451f4907d90347d4"
+      "digest": "sha256:37c8e8120838a18e1e27e1cd175764018143121972f3934ae801129fcc3c3c42"
     }
   },
   "ntfy": {
     "image": {
-      "version": "v2.38.3",
-      "digest": "sha256:874299b207a9815e7a0cf551b3a094241db7604fa2d274bbd86f569154b6ea51"
+      "version": "v2.38.4",
+      "digest": "sha256:921f9adcb8687d2e72904519b572f7dafdcba51fc37984d0df5466c88ec15559"
     }
   }
 }
