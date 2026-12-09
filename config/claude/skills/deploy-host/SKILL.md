@@ -44,7 +44,7 @@ nu bin/build-fan-out.nu
 | host | system | notes |
 |---|---|---|
 | atlas | x86_64 | Podman/OCI, NVIDIA, ZFS data pool. LSI SAS2008 HBA has a history of mass-disconnect under thermal load — first suspect for any storage hang or mystery reboot, before you suspect your change |
-| vulcan | x86_64 | Podman/OCI, Intel GPU, ZFS, forgejo runners. Deploying here can kill the runner executing your own CI |
+| vulcan | x86_64 | Podman/OCI, Intel GPU, ZFS, GitHub Actions runners. Deploying here can kill the runner executing your own CI |
 | pallas | aarch64 | **Pi-hole.** `fastConnection = true`. See the DNS trap below |
 | hecate | aarch64 | **Pi-hole**, keepalived peer with pallas. `fastConnection = true`. Same trap |
 | janus | x86_64 | Cloud VPS, disko-managed. Netbird management plane — a netavark cross-network isolation change already broke this once |
