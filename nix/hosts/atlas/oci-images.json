@@ -54,8 +54,8 @@
     },
     "postgres": {
       "image": {
-        "version": "14-vectorchord1.1.1-pgvector0.8.7",
-        "digest": "sha256:9468f48eb04a6344197e6fafe5a6d95150ff26756b856e27a6ec8fb08cc7f996"
+        "version": "19-vectorchord1.5.0-pgvector0.8.7",
+        "digest": "sha256:45a7a4fc8ec1c4a4ef03c2049c03abcb8ca19a06d37f5c8525750f42bf9e8e98"
       }
     },
     "redis": {

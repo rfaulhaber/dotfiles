@@ -100,7 +100,7 @@ in {
     postgres = {
       image = imageLib.mkImageOptions {
         repository = "ghcr.io/immich-app/postgres";
-        version = "14-vectorchord0.4.3-pgvectors0.2.0";
+        version = "19-vectorchord1.5.0-pgvector0.8.7";
       };
 
       user = mkOption {
@@ -220,7 +220,7 @@ in {
 
     virtualisation.oci-containers.containers =
       {
-        # PostgreSQL with pgvecto.rs
+        # PostgreSQL with VectorChord
         "immich_postgres" = {
           image = imageLib.renderImage cfg.postgres.image;
           environment = {
