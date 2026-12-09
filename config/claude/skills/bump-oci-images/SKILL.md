@@ -46,7 +46,7 @@ Do not reimplement any part of this inline. If it fails, fix the script.
 Two things it already handles, so don't "fix" them again: it points
 `CONTAINERS_REGISTRIES_CONF` at a minimal v2 file because skopeo ≥1.23 refuses to parse the legacy
 v1 `registries.conf` that the NixOS containers module still emits, and it quotes each path segment
-so dashed attribute names (`forgejo-runner`, `calibre-web-auto`) evaluate.
+so dashed attribute names (`calibre-web-auto`, `wolf-den`) evaluate.
 
 ## Reading the diff
 

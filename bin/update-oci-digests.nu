@@ -84,7 +84,7 @@ def find-image-specs [tree, prefix: list<any> = []] {
 
 # Replace the leaf at `path` inside `tree` with `value`. Walks the tree
 # rather than relying on cell-path syntax so attribute names with dashes
-# (e.g. "forgejo-runner") work without quoting.
+# (e.g. "calibre-web-auto") work without quoting.
 def deep-set [tree, path: list<any>, value] {
     if ($path | is-empty) {
         $value
@@ -96,7 +96,7 @@ def deep-set [tree, path: list<any>, value] {
 }
 
 # Look up the module-defined repository for an image at services.<path>.
-# Each path segment is double-quoted so dashes (forgejo-runner, calibre-web-auto)
+# Each path segment is double-quoted so dashes (calibre-web-auto, wolf-den)
 # and reserved-looking names parse correctly in nix attribute expressions.
 # Returns {ok, repository, error} rather than raising, so one unresolvable
 # entry cannot abort the whole run — see the failure handling in main.

@@ -182,7 +182,6 @@ in {
     ./crowdsec.nix
     ./filebrowser.nix
     ./flaresolverr.nix
-    ./forgejo-runner.nix
     ./forgejo.nix
     ./gluetun.nix
     ./grafana.nix

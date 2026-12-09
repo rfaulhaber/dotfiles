@@ -18,12 +18,11 @@
       registries."git.3679.space".secret = "registry-auth/forgejo";
     };
     # newt's control channel to Pangolin carries the site secret and the
-    # WireGuard config for the tunnel every public request rides. The runner
-    # fetches the actions its jobs execute; Plex and the alt-text bot hold
-    # plex.tv and API tokens; Jellyfin installs plugin DLLs it downloads.
+    # WireGuard config for the tunnel every public request rides. Plex and the
+    # alt-text bot hold plex.tv and API tokens; Jellyfin installs plugin DLLs
+    # it downloads.
     hostTrustStore = {
       newt = {};
-      forgejo-runner-default = {};
       jellyfin = {};
       # Plex Media Server's HTTP client verifies against its own bundle.
       plex.bundlePaths = ["/usr/lib/plexmediaserver/Resources/cacert.pem"];
@@ -132,53 +131,11 @@
         enable = true;
         baseDir = "/zroot/apps/wolf-den";
       };
-
-      # SECURITY TRUST BOUNDARY: every runner here grants its job containers
-      # the host Nix daemon socket, and the runner daemon itself holds the
-      # podman socket (needed to spawn job containers). A job that runs as
-      # root therefore connects to the Nix daemon as a *trusted* user — it can
-      # import arbitrary store paths that harmonia then re-signs and serves to
-      # atlas/prometheus, i.e. it can poison the LAN binary cache. Nothing in
-      # Nix gates this; the only control is that workflow runs from untrusted
-      # contributors require maintainer approval before they execute. That is
-      # enforced forge-side, not here. Before adding a runner against any forge
-      # where external contributors can trigger CI without approval, this model
-      # breaks — isolate that runner (drop the host nix-daemon socket, or front
-      # the podman socket with a restricting proxy) rather than reusing this.
-      forgejo-runner = {
-        enable = true;
-        runners = {
-          default = {
-            enable = true;
-            # vulcan and atlas are on the same LAN
-            instanceUrl = "http://git.home.lan";
-            # Allow up to 4 concurrent jobs so CI workflows that use
-            # strategy.matrix (e.g. per-host NixOS builds) can run in parallel.
-            capacity = 4;
-            # Bind-mounted into every job container at /ci-state. Used by the
-            # flake-update workflow to persist per-host seed paths for warming
-            # the container /nix/store on the next run.
-            jobStateDir = "/zroot/apps/forgejo-runner/default-state";
-            tokenFile = config.sops.templates."forgejo-runner-env".path;
-            labels = [
-              "docker:docker://node:20-bookworm"
-              "ubuntu-latest:docker://ubuntu:latest"
-              "nix:docker://nixos/nix:latest"
-            ];
-            baseDir = "/zroot/apps/forgejo-runner/default";
-            validVolumes = [
-              "/nix/var/nix/daemon-socket/socket"
-            ];
-            containerOptions = "-v /nix/var/nix/daemon-socket/socket:/nix/var/nix/daemon-socket/socket";
-          };
-        };
-      };
     };
   };
 
   # Read-only container visibility for newt's target picker: list containers
-  # and watch start/stop, nothing else. The forgejo-runner above keeps the
-  # real socket — it genuinely needs write access to spawn job containers.
+  # and watch start/stop, nothing else.
   modules.services.docker-socket-proxy = {
     enable = true;
     allowedApiSections = ["containers" "events"];

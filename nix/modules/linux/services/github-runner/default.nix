@@ -1,9 +1,8 @@
 # GitHub Actions self-hosted runners.
 #
-# Unlike the containerized Forgejo runners (modules.linux.oci.services.
-# forgejo-runner), these run natively: jobs talk to the host nix daemon, so
-# CI builds land in the host /nix/store where harmonia (modules.services.
-# nix-cache) serves them to the rest of the fleet. That also means the host
+# These run natively rather than in containers: jobs talk to the host nix
+# daemon, so CI builds land in the host /nix/store where harmonia
+# (modules.services.nix-cache) serves them to the rest of the fleet. That also means the host
 # store is the warm cache between runs — no per-job store seeding or closure
 # copying is needed.
 {

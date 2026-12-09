@@ -169,17 +169,9 @@
     linkConfig.Name = "lan0";
   };
 
-  sops = {
-    secrets = {
-      "newt/id" = {};
-      "newt/secret" = {};
-      "forgejo-runner/token" = {};
-    };
-    templates = {
-      "forgejo-runner-env".content = ''
-        FORGEJO_TOKEN=${config.sops.placeholder."forgejo-runner/token"}
-      '';
-    };
+  sops.secrets = {
+    "newt/id" = {};
+    "newt/secret" = {};
   };
 
   hardware.cpu.amd.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;

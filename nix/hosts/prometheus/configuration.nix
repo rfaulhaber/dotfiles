@@ -9,7 +9,6 @@
     ./hardware.nix
     ../../modules
     ../../modules/hardware/rpi5-vendor-kernel.nix
-    ./oci.nix
     # Required when using nixpkgs.lib.nixosSystem directly with the Pi 5 modules:
     # applies the vendor kernel, firmware, and bootloader overlays.
     nixos-raspberrypi.lib.inject-overlays
@@ -36,7 +35,6 @@
       sops = {
         enable = true;
         secrets = {
-          "forgejo-runner/token" = {};
           "github-runner/token" = {};
           nix-cache = {};
           "netbird/setup-key" = {};
@@ -88,12 +86,6 @@
     };
 
     themes.active = "moonlight";
-  };
-
-  sops.templates = {
-    "forgejo-runner-env".content = ''
-      FORGEJO_TOKEN=${config.sops.placeholder."forgejo-runner/token"}
-    '';
   };
 
   hardware.enableRedistributableFirmware = true;

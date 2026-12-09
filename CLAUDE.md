@@ -101,11 +101,11 @@ Host builders pass `specialArgs` containing `inputs`, `lib`, `hostname`, `hostDi
 |------|--------|-------------|
 | hyperion | x86_64-linux | Primary desktop (Niri, NVIDIA, ZFS) |
 | atlas | x86_64-linux | Media server (headless, NVIDIA, Podman/OCI) |
-| vulcan | x86_64-linux | Secondary media + CI host (Intel GPU, ZFS, forgejo runners) |
+| vulcan | x86_64-linux | Secondary media + CI host (Intel GPU, ZFS, GitHub Actions runners) |
 | janus | x86_64-linux | Cloud VPS (disko-managed disk) |
 | pallas | aarch64-linux | Raspberry Pi 4 server |
 | hecate | aarch64-linux | Raspberry Pi 3 backup DNS / keepalived peer |
-| prometheus | aarch64-linux | Raspberry Pi 5, vendor kernel, forgejo/codeberg CI runner |
+| prometheus | aarch64-linux | Raspberry Pi 5, vendor kernel, aarch64 GitHub Actions runner |
 | eos | aarch64-darwin | macOS development machine |
 
 Host directories under `nix/hosts/` without a corresponding `nixosConfigurations` entry in `flake.nix` are retired/unused — do not assume they build.
@@ -180,7 +180,7 @@ modules.linux.oci = {
 };
 ```
 
-Available services (`nix/modules/linux/oci/`): `caddy`, `forgejo-runner`, `immich`, `immich-ml`, `jellyfin`, `miniflux`, `newt`, `pihole`, `plex`.
+Available services (`nix/modules/linux/oci/`): `caddy`, `immich`, `immich-ml`, `jellyfin`, `miniflux`, `newt`, `pihole`, `plex`.
 
 **Secrets handling:** Service modules accept `*File` options for secrets (e.g., `webPasswordFile`, `tokenFile`, `secretsFile`). These should be sops-nix secret or template paths. Environment files must be in `KEY=value` format — use `sops.templates` to render them.
 
