@@ -21,7 +21,6 @@ in {
       }
     ];
     user.packages =
-      lib.optionals nvidiaEnabled [pkgs.nvtopPackages.nvidia]
-      ++ lib.optionals intelEnabled [pkgs.nvtopPackages.intel];
+      lib.optionals (nvidiaEnabled || intelEnabled) [pkgs.nvtop];
   };
 }
