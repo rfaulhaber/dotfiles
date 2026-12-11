@@ -2,16 +2,16 @@
   "pangolin": {
     "images": {
       "pangolin": {
-        "version": "1.28.2",
-        "digest": "sha256:3f6f057c912f0527c5082e415749e633b3e32f0135233acaa4ab703d6885610f"
+        "version": "1.28.3",
+        "digest": "sha256:4c584321065bf8b3be177a30592f91e28e088c50ea5b2e3649438c463a13edc3"
       },
       "gerbil": {
         "version": "latest",
-        "digest": "sha256:88fd0f027f45ba1f361e0b23e1a63958bf3e2c82ef8b4e5f6139c9461b3db82a"
+        "digest": "sha256:9762e0d8509892952870393201297a2c493f1f6ed04e6e65183c7230a37fb9a2"
       },
       "traefik": {
-        "version": "v3.7",
-        "digest": "sha256:8771d62653c04d3de87c50268eae1a37506c4b3e70fa7a16cd2bfb5e45c38ee3"
+        "version": "v3.8",
+        "digest": "sha256:dfa0119fead67882b18e8395ddd0087434c2a7a4bd09352c5bc363072d4075ba"
       }
     }
   },
@@ -42,7 +42,7 @@
   "pocket-id": {
     "image": {
       "version": "latest",
-      "digest": "sha256:189e03bb73bb86d7108fe81cbe2237c408cff2176b14cd7a39cc12a2ee8b2762"
+      "digest": "sha256:1245337d448f53626d7dad60babd8971360ffc1feef7950a49664b6ba69d7002"
     }
   },
   "podman-exporter": {
