@@ -79,7 +79,8 @@ in {
     # Same pam_u2f ordering the greeter works around: the `login` stack opens
     # with a sufficient FIDO touch, so an empty submission is what lets a touch
     # unlock without first waiting out the password fallback. With no key
-    # present an empty password still falls through to pam_deny.
+    # present an empty password still falls through to pam_deny. Off when
+    # the key also wants its PIN, which arrives through the password field.
     allow_empty_password = allowEmptyPassword;
   };
 

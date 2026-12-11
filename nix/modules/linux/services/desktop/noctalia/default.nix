@@ -14,7 +14,7 @@ with lib; let
     inherit (cfg) networkInterface;
     builtinScheme = cfg.theme.builtin;
     greeterSync = config.modules.desktop.noctalia-greeter.enable;
-    allowEmptyPassword = config.modules.services.yubikey.enable;
+    allowEmptyPassword = with config.modules.services.yubikey; enable && !pinAtLogin;
     inherit (config.userInfo) location;
     idleBehavior = cfg.idle.behavior;
     lockscreenOutputs = attrNames config.modules.desktop.environment.niri.outputs;

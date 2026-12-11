@@ -31,8 +31,10 @@ with lib; let
     # pam_u2f is `sufficient` and first in the auth stack, so PAM's opening
     # message is the FIDO touch cue and no password is ever requested. The
     # greeter still holds create_session — and therefore that cue — behind a
-    # non-empty password field until empty submissions are permitted.
-    auth.allow_empty_password = config.modules.services.yubikey.enable;
+    # non-empty password field until empty submissions are permitted. With
+    # pinAtLogin the field carries the FIDO2 PIN instead, which an empty
+    # submission can never satisfy.
+    auth.allow_empty_password = with config.modules.services.yubikey; enable && !pinAtLogin;
     # Wallpaper is deliberately absent: any key here would shadow the
     # per-output images the shell syncs into the greeter's state dir. Font and
     # theme mode are absent too, because the greeter honors them here only

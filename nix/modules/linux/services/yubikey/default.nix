@@ -9,6 +9,13 @@ with lib; let
 in {
   options.modules.services.yubikey = {
     enable = mkEnableOption false;
+    pinAtLogin = mkEnableOption ''
+      requiring the key's FIDO2 PIN, not just a touch, in the `login` PAM
+      stack: TTY logins, the greeter and the lock screen. Other services
+      (sudo, polkit) stay touch-only. Set the PIN on the key first
+      (`ykman fido access change-pin`), or touch logins fall back to the
+      password
+    '';
   };
 
   config = mkIf cfg.enable {
@@ -29,6 +36,13 @@ in {
           ":dZHv9JRgYWuzXXTpFsayd23nkGlOF4WpiI7PomATSuki75VAA85A9boB6IFyCAXurwoCcPKIDbIHt5gHdlaTcw==,Jz34hI0hqZW4JY/NL0b5z9tn55tILOkUFyR3Gn4Xjp9ynqlFfu7yYmHpImUIgpPNdm6O4X3922b3Aezb/n18AA==,es256,+presence"
         ]);
       };
+    };
+
+    # A key that never leaves its port makes a touch alone enough for anyone
+    # at the keyboard. Scoped to `login` because an attacker already inside
+    # the unlocked session gains nothing from sudo prompting for a PIN too.
+    security.pam.services.login.rules.auth.u2f.settings = mkIf cfg.pinAtLogin {
+      pinverification = 1;
     };
 
     user.packages = with pkgs; [
