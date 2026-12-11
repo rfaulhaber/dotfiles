@@ -41,7 +41,7 @@
   },
   "pocket-id": {
     "image": {
-      "version": "latest",
+      "version": "v3.0.0",
       "digest": "sha256:1245337d448f53626d7dad60babd8971360ffc1feef7950a49664b6ba69d7002"
     }
   },

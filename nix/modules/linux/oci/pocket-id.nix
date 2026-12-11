@@ -36,6 +36,16 @@ in {
       example = "/data/apps/pocket-id";
     };
 
+    cacheDir = mkOption {
+      description = ''
+        Directory for regenerable files (GeoLite database, default profile
+        pictures, the one-shot v2 upgrade tool). Needs no backup, but must be
+        on a filesystem that allows executing programs.
+      '';
+      type = types.str;
+      default = "/var/cache/pocket-id";
+    };
+
     networks = mkOption {
       description = "Networks this container should join.";
       type = types.listOf types.str;
@@ -64,6 +74,10 @@ in {
       default.enable = true;
     };
 
+    systemd.tmpfiles.rules = [
+      "d ${cfg.cacheDir} 0700 ${toString cfg.user.uid} ${toString cfg.user.gid} -"
+    ];
+
     sops.secrets."pocket-id/encryption-key" = {};
 
     sops.templates."pocket-id-env".content = ''
@@ -72,11 +86,12 @@ in {
 
     virtualisation.oci-containers.containers."pocket-id" = {
       image = imageLib.renderImage cfg.image;
+      # The image has no privilege-dropping entrypoint (PUID/PGID are not
+      # read) and defaults to 65532, so run directly as baseDir's owner.
+      user = "${toString cfg.user.uid}:${toString cfg.user.gid}";
       environment = {
         "APP_URL" = cfg.appUrl;
         "TRUST_PROXY" = "true";
-        "PUID" = toString cfg.user.uid;
-        "PGID" = toString cfg.user.gid;
       };
       environmentFiles = [
         config.sops.templates."pocket-id-env".path
@@ -86,6 +101,7 @@ in {
       ];
       volumes = [
         "${cfg.baseDir}:/app/data:rw"
+        "${cfg.cacheDir}:/app/cache:rw"
       ];
       extraOptions =
         ["--network-alias=pocket-id"]
