@@ -29,10 +29,14 @@ in
 
       poolDir = mkOption {
         type = types.str;
-        default = "${home}/.local/share/random-wallpaper/pool";
+        default = "${home}/.wallpapers";
         description = ''
           Directory of images the service rotates through. Fill it from
-          unsplash.com by hand, or with `random-wallpaper seed`.
+          unsplash.com by hand, or with `random-wallpaper seed`. Meant to be
+          synced between machines (Syncthing, say) so every host rotates
+          through the same photos; the record of recently shown images stays
+          on each host, outside this directory. Keep it absolute: noctalia's
+          wallpaper picker receives it unexpanded.
         '';
       };
 

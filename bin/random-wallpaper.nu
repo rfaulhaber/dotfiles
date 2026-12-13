@@ -125,10 +125,14 @@ def photo_id [file: string]: nothing -> any {
 # through everything before repeating. Returns fewer than `count` only when
 # the pool itself is smaller.
 def pick_wallpapers [pool_dir: string, count: int, log_file: string]: nothing -> list<string> {
+    # The pool may be a Syncthing folder, whose conflict copies
+    # ("<name>.sync-conflict-<date>-<time>-<device>.jpg") keep the image
+    # extension but duplicate an image already in the pool.
     let pool = (
         ls $pool_dir
             | where type == file
             | where {|f| ($f.name | path parse | get extension | str lowercase) in $image_extensions }
+            | where {|f| not ($f.name | path basename | str contains ".sync-conflict-") }
             | get name
     )
 
