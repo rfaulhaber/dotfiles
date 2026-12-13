@@ -2,7 +2,7 @@
   "bazarr": {
     "image": {
       "version": "latest",
-      "digest": "sha256:0cefde35456b7091f6431186d125f70b979584f1761b88e06656384a8e53fada"
+      "digest": "sha256:eadd15749fabef3d6a8e4c65488bf71ee4df82e16c8bc7a030abedb0078d3fdb"
     }
   },
   "calibre": {
@@ -38,7 +38,7 @@
   "gluetun": {
     "image": {
       "version": "latest",
-      "digest": "sha256:27a9e65748a81c727f20c582155b1e9d0d4257f007ec7ff168c4629524f6886f"
+      "digest": "sha256:d99e1a5a281175aeaa53cf611f9bca232637943a2d98fccb9ba1d424918cd99c"
     }
   },
   "grafana": {
@@ -122,13 +122,13 @@
   "newt": {
     "image": {
       "version": "latest",
-      "digest": "sha256:477f1929fc9e2c7180e776d16b0c6b69a6603e5fadf07035ff09e9fa69680a06"
+      "digest": "sha256:811c1b8c383f344b60e9a264bcc4b087496de9b4a56637e7fc78e3b43c587f34"
     }
   },
   "nzbget": {
     "image": {
       "version": "latest",
-      "digest": "sha256:4257ff027ce8974cca69a5d8dc7fb562a54c041953b133537569b025b83fd250"
+      "digest": "sha256:cb1044e2ae4ba95dd2f2b26b5501ee308880ec9ce94240b51110752e82106977"
     }
   },
   "paperless": {
@@ -212,7 +212,7 @@
   "sonarr": {
     "image": {
       "version": "latest",
-      "digest": "sha256:8f4571cb63ab8f187723a0aa23c9346f5d12b85352e864267e1885ccbafca535"
+      "digest": "sha256:b1741c12b620ed9345bafd5b0266c28ac8c44b46a3ee8548ab0f15c501d54156"
     }
   },
   "soularr": {
@@ -236,7 +236,7 @@
   "transmission": {
     "image": {
       "version": "latest",
-      "digest": "sha256:54d90761b75cac1c2af6901ce6edaac037cbd77ce8624236321e33154602f76a"
+      "digest": "sha256:5965c4fa29bdc5f2da0be179e12724c80c4afce1a839fcec265d534bd414c180"
     }
   },
   "vikunja": {
