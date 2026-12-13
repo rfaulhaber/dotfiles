@@ -1,6 +1,6 @@
 ---
 name: host-inspector
-description: Read-only diagnostics on a remote NixOS host over SSH. Use for triaging a failing or degraded service, reading journals, checking systemd unit state, inspecting podman containers and their logs, checking ZFS pool/dataset health, or confirming network and DNS state. Use PROACTIVELY instead of running ssh inline whenever the answer needs more than one remote command or would pull journal output into the main context. Hosts are hyperion, atlas, vulcan, janus, pallas, hecate.
+description: Read-only diagnostics on a remote NixOS host over SSH. Use for triaging a failing or degraded service, reading journals, checking systemd unit state, inspecting podman containers and their logs, checking ZFS pool/dataset health, or confirming network and DNS state. Use PROACTIVELY instead of running ssh inline whenever the answer needs more than one remote command or would pull journal output into the main context. Hosts are atlas, vulcan, janus, pallas, hecate, prometheus. Not for hyperion or eos: they run no sshd, so nothing can SSH into them.
 model: sonnet
 ---
 
