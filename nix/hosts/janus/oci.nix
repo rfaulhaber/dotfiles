@@ -186,6 +186,15 @@ in {
             # isn't probing. Paths carrying traversal or matrix-parameter
             # markers stay scored so payloads wrapped around an ID still count.
             "evt.Meta.log_type == 'http_access-log' && evt.Meta.http_status == '404' && evt.Parsed.service_addr != '' && evt.Meta.http_path matches '(?i)/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{24,})([/?]|$)' && !(evt.Meta.http_path contains '..' || evt.Meta.http_path contains ';' || evt.Meta.http_path matches '(?i)%2e')"
+            # Treat streaming media the way http-logs' static list already
+            # treats .ts/.mp4/.mp3. Plex fetches subtitles as numbered WebVTT
+            # segments and DASH clients fetch numbered .m4s chunks; each one
+            # scored as a distinct page in crowdsecurity/http-crawl-non_statics,
+            # so a stream start or seek banned viewers for 4h. Only a 2xx a
+            # backend served counts, and the extension must end the path
+            # itself: the SPA hosts here answer 200 to any path, so a query
+            # string like `?x=.vtt` must not earn an exemption.
+            "evt.Meta.log_type == 'http_access-log' && evt.Meta.http_status startsWith '2' && evt.Parsed.service_addr != '' && evt.Meta.http_path matches '(?i)^[^?]*[.](vtt|webvtt|m4s|m3u8|mpd|aac|m4a|m4v|mkv|webm|ogg|opus|flac|srt|ass|ssa)([?]|$)' && !(evt.Meta.http_path contains '..' || evt.Meta.http_path contains ';' || evt.Meta.http_path matches '(?i)%2e')"
           ];
         };
 
