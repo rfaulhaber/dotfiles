@@ -11,8 +11,10 @@ in {
     enable = mkEnableOption false;
     pinAtLogin = mkEnableOption ''
       requiring the key's FIDO2 PIN, not just a touch, in the `login` PAM
-      stack: TTY logins, the greeter and the lock screen. Other services
-      (sudo, polkit) stay touch-only. Set the PIN on the key first
+      stack: TTY logins and the greeter. The noctalia lock screen takes the
+      password or the PIN in the same field, and passes only all-digit input
+      to the key, so the PIN must be numeric. Other services (sudo, polkit)
+      stay touch-only. Set the PIN on the key first
       (`ykman fido access change-pin`), or touch logins fall back to the
       password
     '';

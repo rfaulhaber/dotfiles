@@ -1,0 +1,37 @@
+--- a/src/auth/pam_helper_main.cpp
++++ b/src/auth/pam_helper_main.cpp
+@@ -31,9 +31,13 @@
+     value.clear();
+   }
+ 
++  // A stack that tries the one secret both as the account password and as a
++  // FIDO2 PIN (pam_unix, then pam_u2f with pinverification) asks for it twice.
++  constexpr int kMaxPasswordAnswers = 2;
++
+   struct PamConversationData {
+     const char* password = nullptr;
+-    bool passwordSent = false;
++    int passwordAnswers = 0;
+   };
+ 
+   struct PamHandle {
+@@ -79,14 +83,15 @@
+ 
+       switch (msg[i]->msg_style) {
+       case PAM_PROMPT_ECHO_OFF:
+-        // Hand the password out once: a module that keeps re-prompting after a
+-        // failure must not get it again, or the stack loops forever (#4294).
+-        if (data->passwordSent) {
++        // Hand the password out a bounded number of times: a module that keeps
++        // re-prompting after a failure must not get it forever, or the stack
++        // loops (#4294).
++        if (data->passwordAnswers >= kMaxPasswordAnswers) {
+           freeReplies(replies, i);
+           return PAM_CONV_ERR;
+         }
+         replies[i].resp = ::strdup(data->password != nullptr ? data->password : "");
+-        data->passwordSent = true;
++        ++data->passwordAnswers;
+         break;
+       case PAM_PROMPT_ECHO_ON:
+         replies[i].resp = ::strdup("");
