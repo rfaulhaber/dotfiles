@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.services.docker-socket-proxy;
 
   runtimeDir = "docker-socket-proxy";
@@ -19,6 +20,13 @@ with lib; let
     global
       log stdout format raw daemon
       maxconn 32
+      # Without a chroot directive haproxy >= 3.5 chroots opportunistically
+      # into an empty /tmp dir. Here that is fatal twice over: the unit's
+      # ~@privileged seccomp filter kills the worker with SIGSYS, and even
+      # where chroot succeeds, the unix@ backend path is resolved on every
+      # connect and no longer exists inside the chroot. "/" opts out; the
+      # systemd sandbox below does the filesystem confinement instead.
+      chroot /
 
     defaults
       mode http
