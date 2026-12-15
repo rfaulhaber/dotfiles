@@ -7,6 +7,7 @@
 }: {
   imports = [
     ./hardware-configuration.nix
+    ./gpu-log.nix
     inputs.determinate.nixosModules.default
   ];
 

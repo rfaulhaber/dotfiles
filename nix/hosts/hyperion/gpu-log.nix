@@ -44,7 +44,6 @@ in {
       Restart = "on-failure";
       RestartSec = "10s";
       DynamicUser = true;
-      SupplementaryGroups = ["video"];
     };
   };
 }
