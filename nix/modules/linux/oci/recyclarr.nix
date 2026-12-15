@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.recyclarr;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -48,6 +49,12 @@ with lib; let
 
   # JSON is valid YAML, and settings.yml holds nothing else.
   settingsYamlFile = pkgs.writeText "settings.yml" (builtins.toJSON {
+    # Output goes to journald, which already keeps it: without a TTY the
+    # server would log JSON, and log files under /config would duplicate it.
+    server.logging = {
+      format = "text";
+      files = false;
+    };
     resource_providers =
       mapAttrsToList (service: _: {
         name = "local-${service}";
@@ -278,11 +285,12 @@ with lib; let
     else let
       pad = concatStrings (genList (_: " ") indent);
       lines = splitString "\n" (removeSuffix "\n" body);
-      indented = map (l:
-        if l == ""
-        then ""
-        else "${pad}${l}")
-      lines;
+      indented =
+        map (l:
+          if l == ""
+          then ""
+          else "${pad}${l}")
+        lines;
     in
       concatStringsSep "\n" indented + "\n";
 
@@ -316,15 +324,17 @@ in {
     # breaking majors stay opt-in.
     image = imageLib.mkImageOptions {
       repository = "ghcr.io/recyclarr/recyclarr";
-      version = "8";
+      version = "9";
     };
 
     baseDir = mkOption {
       description = ''
-        Base directory for recyclarr state (mounted at /config). Holds the
-        cached TRaSH-Guides repo and run logs. recyclarr.yml and secrets.yml
-        are bind-mounted on top of this directory from the nix store /
-        sops template paths, so on-disk copies are shadowed.
+        Base directory for recyclarr state (mounted at /config, and must be
+        writable). Holds per-instance sync state and the server database
+        under state/, and the cloned TRaSH-Guides under resources/.
+        recyclarr.yml, settings.yml and secrets.yml are bind-mounted on top
+        of this directory from the nix store / sops template paths, so
+        on-disk copies are shadowed.
       '';
       type = types.str;
       example = "/data/apps/recyclarr";
@@ -414,7 +424,16 @@ in {
       + "\n";
   in {
     sops.secrets =
-      listToAttrs (mapAttrsToList (_: i: nameValuePair i.apiKeySecret {}) enabledInstances);
+      listToAttrs (mapAttrsToList (_: i: nameValuePair i.apiKeySecret {}) enabledInstances)
+      // {
+        # The server refuses to start without an API key of at least 32
+        # characters (`openssl rand -hex 32`). Owned by the container's UID
+        # rather than world-readable, since nothing else needs it.
+        "recyclarr/server-api-key" = {
+          owner = null;
+          inherit (cfg.user) uid;
+        };
+      };
 
     sops.templates."recyclarr-secrets-yml" = {
       content = secretsYamlContent;
@@ -429,11 +448,15 @@ in {
       image = imageLib.renderImage cfg.image;
       inherit (cfg) dependsOn;
       environment = {
+        # Also the zone of the server's sync schedule (daily at midnight).
         "TZ" = cfg.timezone;
+        # Re-read on every request, so a rotated key needs no restart.
+        "RECYCLARR_API_KEY_FILE" = "/run/secrets/recyclarr-api-key";
       };
       volumes =
         [
           "${cfg.baseDir}:/config"
+          "${config.sops.secrets."recyclarr/server-api-key".path}:/run/secrets/recyclarr-api-key:ro"
           "${recyclarrYamlFile}:/config/recyclarr.yml:ro"
           "${settingsYamlFile}:/config/settings.yml:ro"
           "${config.sops.templates."recyclarr-secrets-yml".path}:/config/secrets.yml:ro"
