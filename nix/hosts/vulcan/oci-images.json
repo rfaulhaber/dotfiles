@@ -8,7 +8,7 @@
   "plex": {
     "image": {
       "version": "latest",
-      "digest": "sha256:45555824a9d1559dea24d68a41fa2feed4dfccd584a87314530add33585451ea"
+      "digest": "sha256:cccb24c602dffb1b157d6170827bfde7947823e9dffcb4e3a13736edc373c8a8"
     }
   },
   "jellyfin": {
@@ -20,7 +20,7 @@
   "newt": {
     "image": {
       "version": "latest",
-      "digest": "sha256:477f1929fc9e2c7180e776d16b0c6b69a6603e5fadf07035ff09e9fa69680a06"
+      "digest": "sha256:811c1b8c383f344b60e9a264bcc4b087496de9b4a56637e7fc78e3b43c587f34"
     }
   },
   "podman-exporter": {

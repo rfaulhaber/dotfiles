@@ -11,7 +11,7 @@
       },
       "traefik": {
         "version": "v3.8",
-        "digest": "sha256:dfa0119fead67882b18e8395ddd0087434c2a7a4bd09352c5bc363072d4075ba"
+        "digest": "sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267"
       }
     }
   },
@@ -19,19 +19,19 @@
     "images": {
       "dashboard": {
         "version": "latest",
-        "digest": "sha256:4ffc76afda0c0d8cf4de9cea50a293b4760e139d59c43f8a8080920eea307bd1"
+        "digest": "sha256:23d194ab330009269f4448fe910e9984fbb7c1f3d4d868abd882a55f4bb9761a"
       },
       "signal": {
         "version": "latest",
-        "digest": "sha256:029150496719ba634f58970b8c98f03481900c7548c020a29b7fb3c0b4aa03a1"
+        "digest": "sha256:a683c9cc1bf1f924a600996f40b82aba71c9d8408a8d678e33c5097b3dd785d7"
       },
       "relay": {
         "version": "latest",
-        "digest": "sha256:40867fba22fea158404f8382d06537df7de91dfa606c846fe82f7bc433aab23b"
+        "digest": "sha256:207ede275446a131c8fc3ee82028ca3c868a35658f4f9d70d45a576a9e5a99a8"
       },
       "management": {
         "version": "latest",
-        "digest": "sha256:4ce96a0460249b6106f12de166f087bc991e3aafd752ded94abdb73b66f4e425"
+        "digest": "sha256:fc6f378345dfce00efa9c51743f588273ea5aa772fe2258b91efb1e806bb26ae"
       },
       "coturn": {
         "version": "latest",
@@ -41,8 +41,8 @@
   },
   "pocket-id": {
     "image": {
-      "version": "v3.0.0",
-      "digest": "sha256:1245337d448f53626d7dad60babd8971360ffc1feef7950a49664b6ba69d7002"
+      "version": "v3.1.0",
+      "digest": "sha256:89d9e93bd17d938421e803efa8b36053586718e261dcb4417be010abb823d958"
     }
   },
   "podman-exporter": {
