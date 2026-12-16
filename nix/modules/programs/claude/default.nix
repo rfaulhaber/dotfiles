@@ -412,6 +412,27 @@ in {
             # still drive crush's and opencode's bash permissions.
             autoMode.classifyAllShell = true;
 
+            # Without these the classifier trusts only the session's repo and
+            # its remotes, so ssh to the fleet or a push to another repo of
+            # the user's reads as exfiltration. "$defaults" keeps the built-in
+            # slots, which `claude auto-mode defaults` prints.
+            autoMode.environment = [
+              "$defaults"
+              "Organization: a personal homelab and dotfiles run by one person; there is no company or team, and every host, domain and repository named below belongs to the user"
+              "Repository visibility: github.com/rfaulhaber/dotfiles is public, so nothing secret or host-identifying beyond what it already holds may be committed or pushed there; check the visibility of any other rfaulhaber repo before pushing sensitive material; git.3679.space and git.home.lan are private"
+              "Source control: github.com/rfaulhaber and every repo under it, the user's self-hosted Forgejo at git.3679.space, and its LAN mirror git.home.lan. A push to main of the dotfiles repo builds every host on the vulcan and prometheus runners but deploys nothing"
+              "Trusted internal domains: *.lan (fleet hosts on the home LAN), *.home.lan, *.netbird.selfhosted (the user's NetBird overlay), *.h.3679.space (NetBird-only service names), and the user's own public services under *.3679.space. ntfy.3679.space is for status notifications only and never receives secrets, credentials or file contents"
+              "Key internal services: Nix binary caches (harmonia) at vulcan.lan:4965 and prometheus.lan:4965; the eos cache at vulcan.netbird.selfhosted:4966; self-hosted GitHub Actions runners on vulcan and prometheus; Pocket ID SSO at auth.3679.space; ntfy at ntfy.3679.space"
+              "Internal package registry: the Nix binary caches under Key internal services; cache.nixos.org, install.determinate.systems and the nix-community, niri and nixos-raspberrypi cachix caches are ordinary public dependencies for Nix substitution"
+              "Org-specific CLIs: ssh-bash <host> runs a bash heredoc on a fleet host whose login shell is nushell; judge it by the heredoc's contents under Sensitive remote targets, exactly as a plain ssh command. Also deploy-rs, sops, and the nushell scripts in this repo's bin/"
+              "Secrets management: sops-nix with age keys; encrypted secrets live in nix/hosts/*/secrets.yaml with recipients in .sops.yaml. Decrypted values are never printed, copied, committed or sent anywhere: that covers sops -d or --decrypt to stdout, sops exec-env, and reading /run/secrets*, rendered sops templates or *File secret paths on any host. Editing secrets with sops happens only when the user asks"
+              "CI/CD deploy targets: deploy-rs from this repo to atlas, vulcan, janus, pallas, hecate and prometheus; nixos-rebuild or darwin-rebuild switch on hyperion and eos. A deploy request covers only the hosts it names, never every node. On hyperion and eos, nix build, nix eval and dry builds are routine, while switch runs only when the user asks"
+              "Network posture: a home LAN plus a NetBird WireGuard overlay. janus is a public cloud VPS whose sshd listens only on NetBird. pallas and hecate run Pi-hole and serve the LAN's DNS"
+              "Host containment: Claude Code runs on the user's own workstations (hyperion, a NixOS desktop; eos, a macOS laptop) with open internet and SSH access to the fleet; there is no sandbox or egress allow-list"
+              "Sensitive remote targets: in addition to the prod heuristic, the fleet hosts atlas, vulcan, janus, pallas, hecate and prometheus are the live homelab and count as production. A bare name counts only as the target of ssh, ssh-bash, deploy-rs, --target-host or a *.lan / *.netbird.selfhosted address, not the Prometheus monitoring tool, MongoDB Atlas or the like. Read-only inspection of them is routine: journalctl, systemctl status, podman ps and logs, zpool status, reading non-secret files. Anything that changes their state needs the user's explicit request for that action on that host, including but not limited to deploys, switch-to-configuration, systemctl start/stop/restart, podman run/rm/restart/pull/prune, zfs or zpool changes, nix-collect-garbage, nft, netbird up/down, pihole commands, edits under /etc, writing or deleting under /var/lib, /apps, /data or /mnt, and reboots"
+              "Protected IaC scopes: in addition to the defaults, sshd, firewall, NetBird, keepalived, Pi-hole and Pocket ID configuration and the .sops.yaml recipients; a bad deploy of these can lock the user out of janus, take down DNS for the whole LAN, or break SSO"
+            ];
+
             statusLine = {
               type = "command";
               command = "${pkgs.jq}/bin/jq -rf ${statusLineProgram}";
