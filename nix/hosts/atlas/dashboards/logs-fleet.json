@@ -122,11 +122,97 @@
   },
   "panels": [
     {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Actionable errors by unit",
+      "description": "Lines whose content signals a real error (tracebacks, ERROR/ERR/FATAL, level=error, exceptions, crashes, OOM kills, failed unit starts), minus lines that declare a lower level and a short list of known-benign messages. Ignores the level label: podman's journald driver files every stderr line at priority err, so level=error mostly means \"wrote to stderr\". Host and Search filters apply; Service and Level do not. The same filter is repeated in the panel below, so edit both together.",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "gridPos": { "h": 7, "w": 24, "x": 0, "y": 0 },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "calcs": ["sum"],
+          "sortBy": "Total",
+          "sortDesc": true
+        },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "lineInterpolation": "linear",
+            "barAlignment": 0,
+            "lineWidth": 1,
+            "fillOpacity": 70,
+            "gradientMode": "none",
+            "spanNulls": false,
+            "showPoints": "never",
+            "pointSize": 5,
+            "stacking": { "mode": "normal", "group": "A" },
+            "axisPlacement": "auto",
+            "axisLabel": "",
+            "axisCenteredZero": false,
+            "scaleDistribution": { "type": "linear" },
+            "hideFrom": { "tooltip": false, "viz": false, "legend": false },
+            "thresholdsStyle": { "mode": "off" }
+          },
+          "color": { "mode": "palette-classic" },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "sum by (host, unit) (count_over_time({host=~\"$host\", unit!~\"libpod-conmon-.+\"} |~ \"$search\" |~ `Traceback \\(most recent call last\\)|(\\b|\\[\\d+m)(ERROR|ERR|FATAL|CRITICAL)\\b|\\[E\\]|(?i:level=(error|fatal|panic|crit))\\b|\"level\":\"(error|fatal|panic)\"|^panic:|\\b[A-Za-z.]+Exception:|dumped core|segfault|Out of memory: Killed|I/O error, dev|Failed to start ` !~ `(?i:level=(debug|info|warn|warning))\\b|\"level\":\"(debug|info|warn)\"|\\b(VRB|DBG|INF|WRN)\\]|\\[(Trace|Debug|Info|Warn)\\]|error notifying scheduler about finished query|BAZARR Error \\(Path does not exist\\)|UNIQUE constraint failed: table_movies\\.path|idx_recurring_allocations_entry_once|Error sending transcoded file|determinate_nixd::auth: Authentication failure|TooManyRequests` [$__interval]))",
+          "legendFormat": "{{host}} {{unit}}",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "logs",
+      "title": "Actionable errors",
+      "description": "The lines counted in \"Actionable errors by unit\". Keep the two filters identical.",
+      "datasource": { "type": "loki", "uid": "loki" },
+      "gridPos": { "h": 13, "w": 24, "x": 0, "y": 7 },
+      "options": {
+        "showTime": true,
+        "showLabels": true,
+        "showCommonLabels": false,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "{host=~\"$host\", unit!~\"libpod-conmon-.+\"} |~ \"$search\" |~ `Traceback \\(most recent call last\\)|(\\b|\\[\\d+m)(ERROR|ERR|FATAL|CRITICAL)\\b|\\[E\\]|(?i:level=(error|fatal|panic|crit))\\b|\"level\":\"(error|fatal|panic)\"|^panic:|\\b[A-Za-z.]+Exception:|dumped core|segfault|Out of memory: Killed|I/O error, dev|Failed to start ` !~ `(?i:level=(debug|info|warn|warning))\\b|\"level\":\"(debug|info|warn)\"|\\b(VRB|DBG|INF|WRN)\\]|\\[(Trace|Debug|Info|Warn)\\]|error notifying scheduler about finished query|BAZARR Error \\(Path does not exist\\)|UNIQUE constraint failed: table_movies\\.path|idx_recurring_allocations_entry_once|Error sending transcoded file|determinate_nixd::auth: Authentication failure|TooManyRequests`",
+          "queryType": "range",
+          "refId": "A"
+        }
+      ]
+    },
+    {
       "id": 1,
       "type": "timeseries",
       "title": "Log rate by host",
       "datasource": { "type": "loki", "uid": "loki" },
-      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 0 },
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 20 },
       "options": {
         "legend": {
           "displayMode": "list",
@@ -183,7 +269,7 @@
       "type": "logs",
       "title": "Logs",
       "datasource": { "type": "loki", "uid": "loki" },
-      "gridPos": { "h": 22, "w": 24, "x": 0, "y": 6 },
+      "gridPos": { "h": 22, "w": 24, "x": 0, "y": 26 },
       "options": {
         "showTime": true,
         "showLabels": false,
