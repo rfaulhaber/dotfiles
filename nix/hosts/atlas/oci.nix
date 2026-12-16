@@ -150,6 +150,7 @@
           baseDir = "/data/apps/nzbget";
           downloadsDir = "/data/nzb";
           useGluetun = true;
+          passwordSecret = "nzbget/password";
         };
 
         slskd = {

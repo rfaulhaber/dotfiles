@@ -3,7 +3,8 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.nzbget;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -26,6 +27,19 @@ in {
       description = "Host directory for completed Usenet downloads (mounted at /downloads).";
       type = types.str;
       example = "/data/nzb";
+    };
+
+    passwordSecret = mkOption {
+      description = ''
+        Sops secret holding the web UI password (ControlPassword). The image
+        passes it to nzbget as a command-line override on every start, so it
+        wins over nzbget.conf, and it is word-split unquoted: it must not
+        contain whitespace or glob characters. Null leaves the password to
+        nzbget.conf.
+      '';
+      type = types.nullOr types.str;
+      default = null;
+      example = "nzbget/password";
     };
 
     webPort = mkOption {
@@ -92,6 +106,7 @@ in {
 
   config = mkIf cfg.enable (let
     portMappings = ["${toString cfg.webPort}:6789"];
+    hasPassword = cfg.passwordSecret != null;
     arr = ociLib.mkArrService {
       name = "nzbget";
       image = imageLib.renderImage cfg.image;
@@ -105,8 +120,17 @@ in {
       inherit (cfg) useGluetun gluetunContainer networks user timezone dependsOn;
       ports = portMappings;
       gluetunPorts = portMappings;
+      environmentFiles = optional hasPassword config.sops.templates."nzbget-env".path;
+      sopsTemplates = optional hasPassword "nzbget-env";
     };
   in {
+    sops = mkIf hasPassword {
+      secrets.${cfg.passwordSecret} = {};
+      templates."nzbget-env".content = ''
+        NZBGET_PASS=${config.sops.placeholder.${cfg.passwordSecret}}
+      '';
+    };
+
     virtualisation.oci-containers.containers.nzbget = arr.container;
     systemd.services."podman-nzbget" = arr.serviceConfig;
     modules.linux.oci._managedPaths = arr.managedPaths;
