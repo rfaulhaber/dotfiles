@@ -14,11 +14,11 @@ Personal dotfiles repository for NixOS and macOS systems using Nix flakes. Manag
 # Build a NixOS configuration (dry-run)
 nix build .#nixosConfigurations.<hostname>.config.system.build.toplevel
 
-# Apply configuration on current machine
-sudo nixos-rebuild switch --flake .#<hostname>
+# Apply configuration on current machine (never prefix sudo; --sudo elevates only activation)
+nixos-rebuild --sudo --flake .# switch
 
-# Apply Darwin configuration on macOS
-darwin-rebuild switch --flake .#eos
+# Apply Darwin configuration on macOS (here sudo goes in front)
+sudo darwin-rebuild switch --flake .#eos
 ```
 
 ### Remote Deployment
