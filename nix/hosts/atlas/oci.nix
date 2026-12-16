@@ -160,6 +160,7 @@
           musicDir = "/data/music";
           useGluetun = true;
           apiKeys.soularr.secretName = "slskd/soularr-api-key";
+          apiKeys.shelfmark.secretName = "slskd/shelfmark-api-key";
           listenPortSecret = "slskd/listen-port";
           # KiB/s; about a quarter of a conservative AirVPN tunnel estimate,
           # which transmission and the *arr apps also share.
@@ -246,6 +247,27 @@
           baseDir = "/data/apps/shelfmark";
           ingestDir = "/data/import/calibre";
           calibreLibraryDir = "/data/books";
+          useGluetun = true;
+          prowlarr.url = "http://localhost:9696";
+          transmission.url = "http://localhost:9091";
+          nzbget.url = "http://localhost:6789";
+          slskd = {
+            url = "http://localhost:5030";
+            downloadPath = "/downloads/slskd";
+          };
+          externalBypasserUrl = "http://localhost:8191";
+          # Both clients report paths under their own /downloads, so these
+          # need Transmission and NZBGet path mappings (/downloads ->
+          # /downloads/transmission, /downloads -> /downloads/nzb) set once
+          # in the UI. NZBGet's is writable because shelfmark moves Usenet
+          # results out and deletes the job; torrents are copied and seed on.
+          # slskd's needs no mapping (slskd.downloadPath covers it) and is
+          # writable for shelfmark's per-download folder cleanup.
+          extraVolumes = [
+            "/data/transmission:/downloads/transmission:ro"
+            "/data/nzb:/downloads/nzb:rw"
+            "/data/slskd:/downloads/slskd:rw"
+          ];
         };
 
         immich = {
