@@ -6,7 +6,8 @@
   isLinux,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.programs.claude;
   mcp = config.modules.programs.mcp;
 in {
@@ -506,7 +507,22 @@ in {
           # Path literals, not dotfiles.configDir: home-manager copies these into a
           # sandboxed derivation, and a toString'd path carries no store context to
           # register as a build input.
-          skills = ../../../../config/claude/skills;
+          #
+          # Skills from oaustegard/claude-skills come in as bare skill directories
+          # rather than through its marketplace: its plugins bundle a dozen-odd
+          # skills each, and the declauding plugin adds a Stop hook that blocks
+          # every turn touching prose until a subagent has reread it.
+          skills = let
+            local = ../../../../config/claude/skills;
+          in
+            mapAttrs (name: _: local + "/${name}")
+            (filterAttrs (_: type: type == "directory") (builtins.readDir local))
+            // genAttrs [
+              "declauding"
+              "gating"
+              "reasoning-semiformally"
+              "writing-instructions"
+            ] (name: "${inputs.oaustegard-claude-skills}/${name}");
 
           # Pinning the tier in each agent's frontmatter makes picking the agent
           # equivalent to picking the model, so cheap subagents stop depending on

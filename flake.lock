@@ -1067,6 +1067,22 @@
         "type": "github"
       }
     },
+    "oaustegard-claude-skills": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797378728,
+        "narHash": "sha256-GECPfrh/SIW8PYoMZnXJCelFbTZf/dsO4gOmM8Witww=",
+        "owner": "oaustegard",
+        "repo": "claude-skills",
+        "rev": "5f55a0307171451cc2e941207bda178ad9f54e3c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oaustegard",
+        "repo": "claude-skills",
+        "type": "github"
+      }
+    },
     "openchamber": {
       "inputs": {
         "nixpkgs": "nixpkgs_9",
@@ -1130,6 +1146,7 @@
         "nixpkgs": "nixpkgs_8",
         "noctalia": "noctalia",
         "noctalia-greeter": "noctalia-greeter",
+        "oaustegard-claude-skills": "oaustegard-claude-skills",
         "openchamber": "openchamber",
         "rz": "rz",
         "sops-nix": "sops-nix",

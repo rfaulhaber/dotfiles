@@ -56,6 +56,10 @@
       url = "github:obra/superpowers";
       flake = false;
     };
+    oaustegard-claude-skills = {
+      url = "github:oaustegard/claude-skills";
+      flake = false;
+    };
 
     # TODO consider using stylix
     # currently, a wallpaper is required with stylix. this is problematic
