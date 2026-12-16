@@ -10,7 +10,9 @@
 # Each release is filed through Lidarr when it can be, falling back one rung at
 # a time rather than losing the music. The artist credit and album tag are
 # resolved against MusicBrainz through Lidarr's lookups, accepting only exact
-# normalized name matches; then, in batch mode:
+# normalized name matches. MusicBrainz's own search stands in for an album
+# Lidarr's search misses, and lookups that hit a transient server error are
+# retried. Then, in batch mode:
 #   album found    Lidarr imports the files onto that album
 #   artist found   files go under the artist's Lidarr path as <Album> (<Year>)
 #                  and the artist is refreshed
@@ -230,9 +232,10 @@ def normalize-name [s: string]: nothing -> string {
   | str trim
 }
 
-# Credit separators. Symbols split anywhere; words split only with whitespace on
-# both sides, so "Xiu Xiu", "Andrew", "Malcolm X" and "X-Ray Spex" stay whole.
-const CREDIT_SEPARATOR = '(?i)(\s*[&,]\s*|\s+(?:x|feat\.?|ft\.?|and|with)\s+)'
+# Credit separators. & and , split anywhere; dashes and words split only with
+# whitespace on both sides, so "Xiu Xiu", "Andrew", "Malcolm X" and "X-Ray Spex"
+# stay whole while "David Maranha - Rodrigo Amado" splits.
+const CREDIT_SEPARATOR = '(?i)(\s*[&,]\s*|\s+[-–—]\s+|\s+(?:x|feat\.?|ft\.?|and|with)\s+)'
 
 # Every contiguous run of credit parts as {start, end, text}, longest first and
 # then left to right, excluding the whole credit. The text keeps the original
@@ -263,6 +266,22 @@ def credit-groupings [credit: string]: nothing -> list<string> {
   credit-runs $credit | get text
 }
 
+# Whether the normalized `name` appears whole in the normalized credit; padding
+# with spaces makes the substring test whole-word.
+def credit-contains [norm_credit: string, name: string]: nothing -> bool {
+  $name != "" and ($" ($norm_credit) " | str contains $" ($name) ")
+}
+
+# Lidarr album lookups titled exactly as the release, by an artist the credit
+# names, as {foreignArtistId, item} candidates for pick-candidate.
+def album-candidates [results: list<any>, norm_credit: string, norm_album: string]: nothing -> list<record> {
+  $results
+  | where {|r|
+    ((normalize-name ($r | get -o title | default "")) == $norm_album) and (credit-contains $norm_credit (normalize-name ($r | get -o artist.artistName | default "")))
+  }
+  | each {|r| {foreignArtistId: ($r | get -o artist.foreignArtistId | default ""), item: $r} }
+}
+
 # Decide which Lidarr artists a release belongs to. Registration only ever
 # follows an exact normalized match, so a wrong guess cannot create a bogus
 # catalog entry. The records in `artists` are lookup results as Lidarr returned
@@ -270,29 +289,41 @@ def credit-groupings [credit: string]: nothing -> list<string> {
 # the foreignArtistIds already in Lidarr, which settle names that several
 # MusicBrainz artists share; a name they cannot settle is declined and `notes`
 # says so.
+#
+# Lidarr's text search misses many release groups that MusicBrainz has, recent
+# ones especially, while its lookup by MusicBrainz id finds them. So when the
+# search yields no album, `mb_album_lookup` (credit, album -> Lidarr album
+# lookups) gets a turn before the artist rungs. Its results pass the same exact
+# match, and its failure only costs the album rung: the release still resolves
+# by artist, with a note.
 def resolve-release [
   credit: string
   album: string
   album_lookup: closure
   artist_lookup: closure
   catalog: list<string> = []
+  --mb-album-lookup: closure
 ]: nothing -> record<method: string, album: any, artists: list<any>, notes: list<string>> {
   let norm_credit = (normalize-name $credit)
   let norm_album = (normalize-name $album)
   mut notes = []
 
-  # Padding with spaces makes the substring test whole-word.
-  let album_hits = (
-    do $album_lookup $"($credit) ($album)"
-    | where {|r|
-      let name = (normalize-name ($r | get -o artist.artistName | default ""))
-      ((normalize-name ($r | get -o title | default "")) == $norm_album) and ($name != "") and ($" ($norm_credit) " | str contains $" ($name) ")
-    }
-    | each {|r| {foreignArtistId: ($r | get -o artist.foreignArtistId | default ""), item: $r} }
-  )
+  mut album_hits = (album-candidates (do $album_lookup $"($credit) ($album)") $norm_credit $norm_album)
+  mut via_mb = false
+  if ($album_hits | is-empty) and $mb_album_lookup != null {
+    let fallback = (try {
+      {hits: (album-candidates (do $mb_album_lookup $credit $album) $norm_credit $norm_album), note: ""}
+    } catch {|e|
+      {hits: [], note: $"MusicBrainz search failed: ($e.msg)"}
+    })
+    $album_hits = $fallback.hits
+    $via_mb = ($fallback.hits | is-not-empty)
+    if $fallback.note != "" { $notes = ($notes | append $fallback.note) }
+  }
   let album_hit = (pick-candidate $album_hits $catalog ($album_hits | get -o 0.item.artist.artistName | default $credit))
   if $album_hit.note != "" { $notes = ($notes | append $album_hit.note) }
   if $album_hit.hit != null {
+    if $via_mb { $notes = ($notes | append "album found by MusicBrainz search; Lidarr's search missed it") }
     return {method: "album", album: $album_hit.hit, artists: [$album_hit.hit.artist], notes: $notes}
   }
 
@@ -351,6 +382,93 @@ def exact-artist [results: list<any>, norm: string, name: string, catalog: list<
   pick-candidate $candidates $catalog $name
 }
 
+# --- HTTP retries and MusicBrainz search --------------------------------------
+
+# Waits between attempts of a request that failed transiently.
+const RETRY_DELAYS = [2sec 10sec 30sec]
+
+# Whether a failed status is worth asking again. Lidarr relays its metadata
+# server's 5xx answers, which come and go within seconds, and MusicBrainz
+# answers 503 when it is busy or rate-limiting.
+def transient-status [status: int]: nothing -> bool {
+  $status == 429 or ($status >= 500 and $status <= 599)
+}
+
+# The message an error body carries: Lidarr's `message` or MusicBrainz's `error`.
+def response-detail [body: any]: nothing -> string {
+  if not ($body | describe | str starts-with "record") { return "" }
+  $body | get -o message | default ($body | get -o error) | default "" | into string | str substring 0..200
+}
+
+# The body of the first successful response from `request`, a closure making
+# one request with `http get --full --allow-errors`. A transient status is asked
+# again after each of `delays`; any other failure status, or the last transient
+# one, is thrown with `what` and the server's own message. A network error is
+# thrown at once, since an unreachable server stays unreachable for the length
+# of these waits. `sleep` replaces the wait between attempts.
+def with-retries [what: string, request: closure, --delays: list<duration>, --sleep: closure]: nothing -> any {
+  let delays = ($delays | default $RETRY_DELAYS)
+  let sleep = (if $sleep == null { {|d| sleep $d } } else { $sleep })
+  mut attempt = 0
+  loop {
+    let res = (do $request)
+    if $res.status >= 200 and $res.status < 300 { return $res.body }
+    if not (transient-status $res.status) or $attempt >= ($delays | length) {
+      let tries = (if $attempt > 0 { $" after ($attempt + 1) attempts" } else { "" })
+      let detail = (response-detail $res.body)
+      error make {msg: $"($what) failed: HTTP ($res.status)($tries)(if $detail == "" { "" } else { $" \(($detail)\)" })"}
+    }
+    let delay = ($delays | get $attempt)
+    dbg $"($what): HTTP ($res.status); retrying in ($delay)"
+    do $sleep $delay
+    $attempt += 1
+  }
+}
+
+const MB_URL = "https://musicbrainz.org/ws/2"
+# MusicBrainz throttles anonymous user agents harder, so this names the client.
+const MB_USER_AGENT = "bandcamp-import/1.0 ( dotfiles )"
+
+# Lucene query for release groups titled `album` whose credit has any word of
+# `credit`. normalize-name leaves only letters, digits and spaces, so nothing
+# needs escaping. The title stays a phrase, while one credit word is enough,
+# since MusicBrainz may write a collaboration differently than Bandcamp does.
+# Null when either normalizes to nothing.
+def mb-release-group-query [credit: string, album: string]: nothing -> any {
+  let title = (normalize-name $album)
+  let words = (normalize-name $credit)
+  if $title == "" or $words == "" { return null }
+  $"releasegroup:\"($title)\" AND artist:\(($words)\)"
+}
+
+# MusicBrainz ids of the release groups titled exactly `album` with an artist
+# the credit names whole, at most five. `search` takes the query and returns
+# MusicBrainz's release-group search response.
+def mb-release-group-ids [credit: string, album: string, search: closure]: nothing -> list<string> {
+  let query = (mb-release-group-query $credit $album)
+  if $query == null { return [] }
+  let norm_credit = (normalize-name $credit)
+  let norm_album = (normalize-name $album)
+  do $search $query
+  | get -o "release-groups"
+  | default []
+  | where {|g|
+    let names = ($g | get -o "artist-credit" | default [] | each {|c| [($c | get -o name) ($c | get -o artist.name)] } | flatten | compact)
+    ((normalize-name ($g | get -o title | default "")) == $norm_album) and ($names | any {|n| credit-contains $norm_credit (normalize-name $n) })
+  }
+  | each {|g| $g.id }
+  | uniq
+  | first 5
+}
+
+def mb-search [query: string]: nothing -> any {
+  let url = $"($MB_URL)/release-group?(({query: $query, fmt: json, limit: 25} | url build-query))"
+  with-retries $"GET ($url)" {
+    dbg $"GET ($url)"
+    http get --full --allow-errors --max-time 30sec --headers ["User-Agent" $MB_USER_AGENT] $url
+  }
+}
+
 # --- Lidarr API (called from this host against http://atlas:8686) -------------
 
 def parse-api-key [xml: string]: nothing -> any {
@@ -386,6 +504,16 @@ def lidarr-get [base: string, key: string, path: string, --max-time: duration]: 
 def lidarr-post [base: string, key: string, path: string, body: any, --max-time: duration]: nothing -> any {
   dbg $"POST ($base)/api/v1($path)"
   http post --max-time $max_time --content-type application/json --headers ["X-Api-Key" $key] $"($base)/api/v1($path)" $body
+}
+
+# A Lidarr lookup, retried through transient failures of the metadata server
+# Lidarr forwards it to.
+def lidarr-lookup [ctx: record, path: string]: nothing -> any {
+  let url = $"($ctx.url)/api/v1($path)"
+  with-retries $"GET ($url)" {
+    dbg $"GET ($url)"
+    http get --full --allow-errors --max-time 30sec --headers ["X-Api-Key" $ctx.key] $url
+  }
 }
 
 # Resolve the root folder / profile ids the add-artist call needs, and carry
@@ -466,10 +594,18 @@ def to-host [ctx: record, container_path: string]: nothing -> string {
 }
 
 # The HTTP lookups resolve-release takes: each returns Lidarr's raw results.
-def lidarr-lookups [ctx: record]: nothing -> record<album: closure, artist: closure> {
+# `mb_album` finds the release groups through MusicBrainz's own search, then
+# looks each up in Lidarr by id.
+def lidarr-lookups [ctx: record]: nothing -> record<album: closure, artist: closure, mb_album: closure> {
+  let lookup = {|path, term| lidarr-lookup $ctx $"($path)?(({term: $term} | url build-query))" }
   {
-    album: {|term| lidarr-get $ctx.url $ctx.key $"/album/lookup?(({term: $term} | url build-query))" --max-time 30sec }
-    artist: {|term| lidarr-get $ctx.url $ctx.key $"/artist/lookup?(({term: $term} | url build-query))" --max-time 30sec }
+    album: {|term| do $lookup "/album/lookup" $term }
+    artist: {|term| do $lookup "/artist/lookup" $term }
+    mb_album: {|credit, album|
+      mb-release-group-ids $credit $album {|query| mb-search $query }
+      | each {|id| do $lookup "/album/lookup" $"lidarr:($id)" }
+      | flatten
+    }
   }
 }
 
@@ -760,16 +896,27 @@ def ensure-artists [ctx: record, artists: list<any>, --no-wait]: nothing -> reco
   }
 }
 
+# The album searches resolve-release runs, as {album, mb}. An `album_lookup`
+# override replaces the album search and turns off the MusicBrainz one: singles
+# filed under the generic "Singles" album have nothing to match, and a
+# MusicBrainz search would find some artist's real "Singles" compilation.
+def album-searches [lookups: record, album_lookup: any]: nothing -> record {
+  if $album_lookup == null {
+    {album: $lookups.album, mb: $lookups.mb_album}
+  } else {
+    {album: $album_lookup, mb: null}
+  }
+}
+
 # Resolve a release to Lidarr artists and register them. Throws when a lookup
 # fails; callers decide what a lookup failure means for the release.
-# `album_lookup` replaces the album search (singles filed under the generic
-# "Singles" album have nothing to match). `no_wait` is passed to
-# lidarr-ensure-artist.
+# `album_lookup` overrides the album searches (see album-searches). `no_wait` is
+# passed to lidarr-ensure-artist.
 def resolve-and-ensure [ctx: record, row: record, album_lookup: any, --no-wait]: nothing -> record {
   let lookups = (lidarr-lookups $ctx)
-  let album_lookup = (if $album_lookup == null { $lookups.album } else { $album_lookup })
+  let searches = (album-searches $lookups $album_lookup)
   let catalog = (lidarr-get $ctx.url $ctx.key "/artist" --max-time 30sec | get foreignArtistId)
-  let res = (resolve-release $row.artist $row.album $album_lookup $lookups.artist $catalog)
+  let res = (resolve-release $row.artist $row.album $searches.album $lookups.artist $catalog --mb-album-lookup $searches.mb)
   dbg $"resolved '($row.artist)' / '($row.album)' via ($res.method): ($res.artists | length) artist\(s\)"
   {res: $res} | merge (ensure-artists $ctx $res.artists --no-wait=$no_wait)
 }
@@ -1403,7 +1550,7 @@ def "main resolve" [
 
   let lookups = (lidarr-lookups $ctx)
   let catalog = (lidarr-get $ctx.url $ctx.key "/artist" --max-time 30sec)
-  let res = (resolve-release $credit $album $lookups.album $lookups.artist ($catalog | get foreignArtistId))
+  let res = (resolve-release $credit $album $lookups.album $lookups.artist ($catalog | get foreignArtistId) --mb-album-lookup $lookups.mb_album)
   let report = {
     method: $res.method
     notes: $res.notes

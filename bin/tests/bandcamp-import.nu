@@ -45,6 +45,12 @@ print "credit-groupings treats separators case-insensitively and x only as a sta
 assert equal (call 'credit-groupings "A X B"') ["A" "B"]
 assert equal (call 'credit-groupings "A FEAT. B"') ["A" "B"]
 
+print "credit-groupings splits on a dash with whitespace on both sides, but not on a hyphen inside a name"
+assert equal (call 'credit-groupings "David Maranha - Rodrigo Amado"') ["David Maranha" "Rodrigo Amado"]
+assert equal (call 'credit-groupings "A – B"') ["A" "B"]
+assert equal (call 'credit-groupings "X-Ray Spex"') []
+assert equal (call 'credit-groupings "A -B"') []
+
 print "credit-groupings treats a credit with an empty part as unsplittable"
 assert equal (call 'credit-groupings "A &"') []
 assert equal (call 'credit-groupings "& B"') []
@@ -164,6 +170,69 @@ let res = (call $"resolve-release 'Moss' 'Cries' ($same_fx) ($none_fx)")
 assert equal $res.method "album"
 assert equal $res.album.foreignAlbumId "a1"
 assert equal $res.notes []
+
+let dummy_fx = '{|term| {"Dummy": [{artistName: "Dummy", foreignArtistId: "d1"}, {artistName: "Dummy", foreignArtistId: "d2"}]} | get -o $term | default [] }'
+let mb_fx = '{|credit, album| [{title: "do you love the color of the sky?", foreignAlbumId: "rg", artist: {artistName: "Dummy", foreignArtistId: "d2"}}] }'
+
+print "an album Lidarr's search misses is found through the MusicBrainz lookup, which also settles a shared artist name"
+let res = (call $"resolve-release 'Dummy' 'do you love the color of the sky?' ($none_fx) ($dummy_fx) --mb-album-lookup ($mb_fx)")
+assert equal $res.method "album"
+assert equal $res.album.foreignAlbumId "rg"
+assert equal ($res.artists | get foreignArtistId) ["d2"]
+assert equal $res.notes ["album found by MusicBrainz search; Lidarr's search missed it"]
+
+print "the MusicBrainz lookup is not consulted when Lidarr's search finds the album"
+let album_fx = '{|term| [{title: "Cries", foreignAlbumId: "a1", artist: {artistName: "Moss", foreignArtistId: "m1"}}] }'
+let res = (call $"resolve-release 'Moss' 'Cries' ($album_fx) ($none_fx) --mb-album-lookup {|c, a| error make {msg: 'called'} }")
+assert equal $res.method "album"
+assert equal $res.notes []
+
+print "MusicBrainz lookup results pass the same exact title and credit match"
+let res = (call $"resolve-release 'Dummy' 'something else' ($none_fx) ($dummy_fx) --mb-album-lookup ($mb_fx)")
+assert equal $res.method "none"
+assert equal $res.notes ["ambiguous: 2 MusicBrainz artists named Dummy"]
+
+print "a failed MusicBrainz lookup leaves a note and the artist rungs still run"
+let artist_fx = '{|term| {"Howie Lee": [{artistName: "Howie Lee", foreignArtistId: "hl"}]} | get -o $term | default [] }'
+let res = (call $"resolve-release 'Howie Lee' 'Sun' ($none_fx) ($artist_fx) --mb-album-lookup {|c, a| error make {msg: 'busy'} }")
+assert equal $res.method "artist"
+assert equal (names $res) ["Howie Lee"]
+assert equal $res.notes ["MusicBrainz search failed: busy"]
+
+print "album-searches runs both searches by default, and an override turns the MusicBrainz one off"
+let lookups = "{album: {|t| 'lidarr'}, mb_album: {|c, a| 'mb'}}"
+assert equal (call $"let o = null; let s = \(album-searches ($lookups) $o\); {album: \(do $s.album 'x'\), mb: \(do $s.mb 'c' 'a'\)}") {album: "lidarr", mb: "mb"}
+assert equal (call $"let s = \(album-searches ($lookups) {|t| 'override'}\); {album: \(do $s.album 'x'\), mb: $s.mb}") {album: "override", mb: null}
+
+print "mb-release-group-query reduces both terms to letters, digits and spaces"
+assert equal (call `mb-release-group-query "Guns N' Roses" 'Use Your "Illusion" (I)'`) `releasegroup:"use your illusion i" AND artist:(guns n roses)`
+assert equal (call 'mb-release-group-query "Howie Lee" "???"') null
+
+print "mb-release-group-ids keeps exact titles credited to an artist named in the credit"
+let search = '{|q| {"release-groups": [
+  {id: "keep", title: "Desolation Row", "artist-credit": [{name: "David Maranha", artist: {name: "David Maranha"}}, {name: "Rodrigo Amado", artist: {name: "Rodrigo Amado"}}]},
+  {id: "credited-as", title: "Desolation Row", "artist-credit": [{name: "R. Amado", artist: {name: "Rodrigo Amado"}}]},
+  {id: "other-title", title: "Desolation Row (Live)", "artist-credit": [{name: "David Maranha", artist: {name: "David Maranha"}}]},
+  {id: "other-artist", title: "Desolation Row", "artist-credit": [{name: "Bob Dylan", artist: {name: "Bob Dylan"}}]},
+  {id: "keep", title: "Desolation Row", "artist-credit": [{name: "David Maranha", artist: {name: "David Maranha"}}]}
+]} }'
+assert equal (call $"mb-release-group-ids 'David Maranha - Rodrigo Amado' 'Desolation Row' ($search)") ["keep" "credited-as"]
+assert equal (call $"mb-release-group-ids 'Howie Lee' 'Sun' {|q| {error: 'x'} }") []
+assert equal (call $"mb-release-group-ids 'Howie Lee' '???' {|q| error make {msg: 'called'} }") []
+
+print "with-retries asks again through transient statuses and returns the first success"
+let state = (mktemp)
+"0" | save -f $state
+let flaky = $"{|| let n = \(open '($state)' | into int\); \($n + 1\) | save -f '($state)'; if $n < 2 { {status: \(if $n == 0 { 503 } else { 429 }\), body: ''} } else { {status: 200, body: [ok]} } }"
+assert equal (call $"with-retries 'GET x' ($flaky) --sleep {|d| }") ["ok"]
+assert equal (open $state | into int) 3
+rm $state
+
+print "with-retries throws a non-transient status at once and gives up after the last delay"
+let res = (^nu -c $"source '($script)'; with-retries 'GET x' {|| {status: 404, body: {message: 'gone'}} } --sleep {|d| error make {msg: 'slept'} }" | complete)
+assert ($res.stderr | str contains "GET x failed: HTTP 404 (gone)")
+let res = (^nu -c $"source '($script)'; with-retries 'GET x' {|| {status: 503, body: {error: 'busy'}} } --delays [1ms 1ms] --sleep {|d| }" | complete)
+assert ($res.stderr | str contains "GET x failed: HTTP 503 after 3 attempts (busy)")
 
 let path_ctx = "{root: '/music', music_root: '/data/music', watch_dir: '/data/import/bandcamp', staging_path: '/downloads/bandcamp'}"
 
