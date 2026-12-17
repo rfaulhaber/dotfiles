@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.services.netbird;
 in {
   options.modules.services.netbird = {
@@ -40,6 +41,24 @@ in {
         Path to a file containing a Netbird Setup Key. When set, the client
         auto-enrolls and connects to the network on first boot via a sibling
         `netbird-login.service` (no manual `netbird up` required).
+      '';
+    };
+    postQuantum = mkOption {
+      type = types.enum ["off" "permissive" "strict"];
+      default = "permissive";
+      description = ''
+        ML-KEM post-quantum key exchange (netbird >= 0.85), which mixes a
+        hybrid ML-KEM-1024 + X25519 secret into each tunnel's WireGuard
+        preshared key. Only takes effect with peers that run it too.
+
+        `permissive` falls back to classic WireGuard with peers that don't run
+        the exchange. `strict` drops all traffic to such peers, including
+        phones and any client older than 0.85; enable it only once
+        `netbird status -d` reports "Quantum resistance: true" for every peer
+        this host must reach.
+
+        The dashboard's account-wide "Post-Quantum Key Exchange" setting is a
+        floor: it can raise this mode but never lower it.
       '';
     };
   };
@@ -97,8 +116,19 @@ in {
             (config.modules.programs.sops.enable && config.sops.useSystemdActivation)
             "sops-install-secrets.service";
         };
+        environment = optionalAttrs (cfg.postQuantum != "off") {
+          NB_ENABLE_PQ_MLKEM = "true";
+          NB_PQ_MLKEM_STRICT = boolToString (cfg.postQuantum == "strict");
+        };
       };
     };
+
+    # The exchange rekeys over UDP 51833 on the NetBird interface. NetBird's
+    # own ACL rules don't override nixos-fw, which only trusts lo; without
+    # this, permissive mode silently stays on classic WireGuard. If the port is
+    # taken netbird picks another one, which this rule won't cover.
+    networking.firewall.interfaces.${config.services.netbird.clients.default.interface}.allowedUDPPorts =
+      optional (cfg.postQuantum != "off") 51833;
 
     user.packages = with pkgs;
       [
