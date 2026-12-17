@@ -8,7 +8,7 @@
   "calibre": {
     "image": {
       "version": "latest",
-      "digest": "sha256:c70c417326a95bd2c72454c1c50448887af416b45ecc97145a4d7731b7b22612"
+      "digest": "sha256:fe04361904c585c3fed54b2f61ab84278f8142377f869108f7edd4bcf62ad446"
     }
   },
   "calibre-web-auto": {
@@ -31,14 +31,14 @@
     "postgres": {
       "image": {
         "version": "17.12-alpine",
-        "digest": "sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67"
+        "digest": "sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428"
       }
     }
   },
   "gluetun": {
     "image": {
       "version": "latest",
-      "digest": "sha256:63bcecbd48be2db742440f366231b5fe72e657fcbde02c7285e606e51c147cff"
+      "digest": "sha256:a85ba0df2ff5ccfc4a0554f18bbde9d2cc48aa50bc1db609552b454495c89cd3"
     }
   },
   "grafana": {
@@ -50,7 +50,7 @@
   "immich": {
     "image": {
       "version": "release",
-      "digest": "sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd"
+      "digest": "sha256:28d427a66d98fd2812211fb596639eab213d3450472b458601cf8de8d2e81440"
     },
     "postgres": {
       "image": {
@@ -73,8 +73,8 @@
   },
   "kept": {
     "image": {
-      "version": "1.9.10",
-      "digest": "sha256:184ce31f6424f3be2b5c4a49b17d523f265f14bda61c622a20075442a9451b31"
+      "version": "1.9.11",
+      "digest": "sha256:26f839e4378d294eddd7486925b037c70bad41ae8925d326734f804bc4395a21"
     }
   },
   "kitchenowl": {
@@ -86,7 +86,7 @@
   "lidarr": {
     "image": {
       "version": "nightly",
-      "digest": "sha256:b3ba6db370fe5cfc5c96767368084894e4dea1cf092b67bd57d44a9661fa9518"
+      "digest": "sha256:b17eb947b386124f9cf3427ccbd1be17a2687ca7c00b176fa551eff4f100171d"
     }
   },
   "linkding": {
@@ -109,7 +109,7 @@
     "postgres": {
       "image": {
         "version": "18-alpine",
-        "digest": "sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58"
+        "digest": "sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5"
       }
     }
   },
@@ -134,12 +134,12 @@
   "paperless": {
     "image": {
       "version": "latest",
-      "digest": "sha256:8e9c6b70613bedf4c5c9cfaf651a75707261c8d6e83f43efbe7e21bd207e6056"
+      "digest": "sha256:c73251886e7a45378371a3995a8dd29868e2e0473b02caf8c1da40f24df52628"
     },
     "postgres": {
       "image": {
         "version": "18-alpine",
-        "digest": "sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58"
+        "digest": "sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5"
       }
     },
     "redis": {
@@ -164,7 +164,7 @@
   "prowlarr": {
     "image": {
       "version": "develop",
-      "digest": "sha256:f2287d383f65abea31065e14db611b0313e1a13eeaeae9f8191f016f137b8af3"
+      "digest": "sha256:05639b894bc17e270df15fbce5b70a4502ccf4afd72e0c000c72dbb57ae35c40"
     }
   },
   "radarr": {
@@ -182,7 +182,7 @@
   "requestrr": {
     "image": {
       "version": "latest",
-      "digest": "sha256:160340d14d92d6cd2fbd3b78107fc2bff82acd4d2833433eef1246419ea5d75e"
+      "digest": "sha256:79961331e1131bcd3c1cdbf6f0187485407f2423bf4eeafc94b5b1aad6c57686"
     }
   },
   "seerr": {
@@ -236,7 +236,7 @@
   "transmission": {
     "image": {
       "version": "latest",
-      "digest": "sha256:5965c4fa29bdc5f2da0be179e12724c80c4afce1a839fcec265d534bd414c180"
+      "digest": "sha256:1e4550fd5a2ad828a77b80f7ebdebf1d28d1b442f6047a9dd4c307e4a3666a2a"
     }
   },
   "vikunja": {
@@ -248,12 +248,12 @@
   "sure": {
     "image": {
       "version": "latest",
-      "digest": "sha256:987a1f01fc4509e86cfb0a608a246ec6d034d04cca9f708eb9cee3526abe04e6"
+      "digest": "sha256:b31dd0adc26ff70591ad11f7e1d87c2af587119377df65825704cb4ba7cec145"
     },
     "postgres": {
       "image": {
         "version": "16-alpine",
-        "digest": "sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6"
+        "digest": "sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585"
       }
     },
     "redis": {

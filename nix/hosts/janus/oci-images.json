@@ -11,7 +11,7 @@
       },
       "traefik": {
         "version": "v3.8",
-        "digest": "sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267"
+        "digest": "sha256:941d9c397e4e3a22376d0c7d188c441375f42ff6314330a67ab9ea5a21c32968"
       }
     }
   },
@@ -41,8 +41,8 @@
   },
   "pocket-id": {
     "image": {
-      "version": "v3.1.0",
-      "digest": "sha256:89d9e93bd17d938421e803efa8b36053586718e261dcb4417be010abb823d958"
+      "version": "v3.2.0",
+      "digest": "sha256:991ce5abd0f42214ae9f1d988860bcf86e3bdfec0abd9c6236fcba8e3719cba1"
     }
   },
   "podman-exporter": {

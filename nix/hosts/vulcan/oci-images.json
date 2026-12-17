@@ -2,7 +2,7 @@
   "immich-ml": {
     "image": {
       "version": "release",
-      "digest": "sha256:97f60b06c5938c326d3ba416bcf24bc94d233f34554c05f3b76336f98ffd5ea9"
+      "digest": "sha256:6f28fddebf819cd1f3e205773789459a622fdfdb2e3d0a76677c7fc26ba1d62e"
     }
   },
   "plex": {
@@ -14,7 +14,7 @@
   "jellyfin": {
     "image": {
       "version": "latest",
-      "digest": "sha256:649412fe26b130d0c1bb534d815f411f9cbf220f4fb4bb1d70b18d1c2a48f760"
+      "digest": "sha256:56ebae1f05cf14eee21da9321bc7e00f68c3522ac47091adb38b6104182710b9"
     }
   },
   "newt": {
