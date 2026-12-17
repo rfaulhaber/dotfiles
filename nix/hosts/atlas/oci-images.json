@@ -25,13 +25,13 @@
   },
   "forgejo": {
     "image": {
-      "version": "17.0.3",
-      "digest": "sha256:7bf5cf75fd7041545a81f44581a2cc4683d8ecd71e9600c95cdc9294185306b8"
+      "version": "17.0.4",
+      "digest": "sha256:e48e91547a2d7dcfc32e667d27a5b168e3e38d08e8d242dcfdc3d945d725ea66"
     },
     "postgres": {
       "image": {
         "version": "17.12-alpine",
-        "digest": "sha256:af0fdbc877fc571fd90e131fc083cd84b6ab35e2123a34192592c016cffb8428"
+        "digest": "sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325"
       }
     }
   },
@@ -253,7 +253,7 @@
     "postgres": {
       "image": {
         "version": "16-alpine",
-        "digest": "sha256:32d89e53fae4fdd5b1dfc4d5b3bab30ddc63bc11828467ac89f80e4fcb9ae585"
+        "digest": "sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93"
       }
     },
     "redis": {

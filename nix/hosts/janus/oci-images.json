@@ -11,7 +11,7 @@
       },
       "traefik": {
         "version": "v3.8",
-        "digest": "sha256:941d9c397e4e3a22376d0c7d188c441375f42ff6314330a67ab9ea5a21c32968"
+        "digest": "sha256:a1e9a176df2755977f22a6bc94c041180f5202c6ba15eb85942398dca19a9e3d"
       }
     }
   },
@@ -23,15 +23,15 @@
       },
       "signal": {
         "version": "latest",
-        "digest": "sha256:a683c9cc1bf1f924a600996f40b82aba71c9d8408a8d678e33c5097b3dd785d7"
+        "digest": "sha256:96d6c82ef08e81304a741bceae9e6fbe6d15d4f0b42bbbfa1ab6864e03318a9b"
       },
       "relay": {
         "version": "latest",
-        "digest": "sha256:207ede275446a131c8fc3ee82028ca3c868a35658f4f9d70d45a576a9e5a99a8"
+        "digest": "sha256:c10728680e58e79ca57bfb3d9f30dd1995221c5d18c23e787813b7f9959eba29"
       },
       "management": {
         "version": "latest",
-        "digest": "sha256:fc6f378345dfce00efa9c51743f588273ea5aa772fe2258b91efb1e806bb26ae"
+        "digest": "sha256:92955dfa85719fe2b27ca714a1c1c41b383b043ee07ee178aa9806ac243208f2"
       },
       "coturn": {
         "version": "latest",
