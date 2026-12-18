@@ -3,7 +3,7 @@
 # Open — or refresh — the PR for the already-pushed flake-update branch, using
 # the merged build-report.json produced by merge-reports.nu. The prepare job is
 # responsible for committing and pushing the branch; this script only calls
-# the pulls API.
+# the GitHub API, then closes the older bump PRs the new one supersedes.
 
 def main [branch_name: string, date_str: string] {
     let report = open build-report.json
@@ -93,7 +93,7 @@ def main [branch_name: string, date_str: string] {
         exit 1
     }
 
-    if ($existing.body | is-not-empty) {
+    let pr = if ($existing.body | is-not-empty) {
         let number = ($existing.body | first | get number)
         let response = (http patch
             --full
@@ -109,6 +109,7 @@ def main [branch_name: string, date_str: string] {
         }
 
         print $"PR updated: ($response.body.html_url)"
+        $response.body
     } else {
         let response = (http post
             --full
@@ -129,5 +130,79 @@ def main [branch_name: string, date_str: string] {
         }
 
         print $"PR created: ($response.body.html_url)"
+        $response.body
+    }
+
+    close-superseded $pr $branch_name $api_base $repo $headers
+}
+
+# Close every other open bump PR, now that this one is live. Each lock bump
+# starts from main, so an older one is a strict subset of the newest and only
+# invites merging a stale lock — or, merged second, rolling nixpkgs back.
+#
+# Runs only after the new PR exists, so a failed run never leaves zero bump
+# PRs open. Matching on the bot author as well as the branch prefix keeps a
+# hand-opened flake-update-* branch out of reach.
+def close-superseded [pr: record, branch_name: string, api_base: string, repo: string, headers: record] {
+    let listed = (http get --full --allow-errors --headers $headers
+        $"($api_base)/repos/($repo)/pulls?state=open&base=main&per_page=100")
+
+    if $listed.status != 200 {
+        print --stderr $"ERROR: could not list open PRs to close superseded bumps \(status ($listed.status)\): ($listed.body | to json -r)"
+        exit 1
+    }
+
+    let stale = ($listed.body | where {|p| (
+        ($p.head.ref | str starts-with "flake-update-")
+            and $p.head.ref != $branch_name
+            and $p.head.repo?.full_name? == $repo
+            and $p.user.login == "github-actions[bot]"
+    ) })
+
+    if ($stale | is-empty) {
+        print "No superseded flake bump PRs open."
+        return
+    }
+
+    # Attempt every PR before failing, so one bad call doesn't leave the rest
+    # open; the red job is the signal to tidy whatever is left by hand.
+    let failures = ($stale | each {|old|
+        let commented = (http post --full --allow-errors
+            --content-type "application/json"
+            --headers $headers
+            $"($api_base)/repos/($repo)/issues/($old.number)/comments"
+            { body: $"Superseded by #($pr.number)." })
+
+        let closed = (http patch --full --allow-errors
+            --content-type "application/json"
+            --headers $headers
+            $"($api_base)/repos/($repo)/pulls/($old.number)"
+            { state: "closed" })
+
+        if $closed.status != 200 {
+            print --stderr $"ERROR: failed to close PR #($old.number) \(status ($closed.status)\): ($closed.body | to json -r)"
+            return $old.number
+        }
+
+        # The closed PR keeps a "Restore branch" button, so deleting the head
+        # loses nothing while keeping dated branches from piling up. 422 means
+        # it is already gone.
+        let deleted = (http delete --full --allow-errors --headers $headers
+            $"($api_base)/repos/($repo)/git/refs/heads/($old.head.ref)")
+
+        if $deleted.status not-in [204 422] {
+            print --stderr $"WARNING: closed PR #($old.number) but could not delete ($old.head.ref) \(status ($deleted.status)\)"
+        }
+
+        if $commented.status != 201 {
+            print --stderr $"WARNING: closed PR #($old.number) without its superseded-by comment \(status ($commented.status)\)"
+        }
+
+        print $"Closed superseded PR #($old.number) \(($old.head.ref)\)"
+        null
+    } | compact)
+
+    if ($failures | is-not-empty) {
+        exit 1
     }
 }

@@ -177,10 +177,11 @@ jobs:
           path: build-report-${{ matrix.host }}.json
           if-no-files-found: error
 
-  # Stage 3: collect the per-host reports and open the PR. Runs on a partially
-  # failed matrix so the failures reach the PR body; the skipped-build guard
-  # keeps a run that never got as far as pushing the branch from opening a PR
-  # for a branch that doesn't exist.
+  # Stage 3: collect the per-host reports, open the PR and close the older
+  # bump PRs it supersedes. Runs on a partially failed matrix so the failures
+  # reach the PR body; the skipped-build guard keeps a run that never got as
+  # far as pushing the branch from opening a PR for a branch that doesn't
+  # exist.
   finalize:
     runs-on: nix
     needs: [prepare, build]
