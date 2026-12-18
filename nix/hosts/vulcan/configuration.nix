@@ -50,7 +50,14 @@
         # POSIX ACLs. With ZFS's default acltype=off those rules fail silently
         # and only root can read the journal. Declared here as well as in
         # disko.nix because disko never runs on the installed host.
-        datasets."zroot/root".properties.acltype = "posix";
+        datasets = {
+          "zroot/root".properties.acltype = "posix";
+          # The only auto-snapshotted datasets on this host. zfstools skips any
+          # dataset whose com.sun:auto-snapshot isn't true; retention is set by
+          # services.zfs.autoSnapshot below.
+          "zroot/apps/plex".properties."com.sun:auto-snapshot" = "true";
+          "zroot/apps/jellyfin".properties."com.sun:auto-snapshot" = "true";
+        };
       };
       sudo-rs.enable = true;
       observability-agent = {
@@ -123,6 +130,29 @@
     hardware.intel-gpu.enable = true;
 
     themes.active = "tokyo-night-dark";
+  };
+
+  # Plex's rolling database backups and Jellyfin's metadata rewrite gigabytes
+  # a week, and the NixOS default of 4 weeklies and 12 monthlies pinned more
+  # of that churn than the live data. The dailies keep a week of rollback.
+  # A count of 0 also makes zfstools destroy any existing snapshots of that
+  # interval when its timer next fires.
+  services.zfs.autoSnapshot = {
+    weekly = 0;
+    monthly = 0;
+  };
+
+  # The CI runners build every x86_64 host into this store without GC roots,
+  # leaving 50-70 GiB of dead paths a week on a 236G pool shared with Plex and
+  # Jellyfin; the weekly GC alone lets the pool reach the ZfsPoolFull alert
+  # (90% allocated). When free space drops below min-free during a build, the
+  # daemon collects garbage until max-free is available. 40G free is roughly
+  # 80% allocated, so this fires ahead of the alert but only when space is
+  # tight: like the weekly GC, it can delete paths that a concurrent build is
+  # substituting from this host's harmonia.
+  nix.settings = {
+    min-free = 40 * 1024 * 1024 * 1024;
+    max-free = 80 * 1024 * 1024 * 1024;
   };
 
   boot = {

@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.jellyfin;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -74,7 +75,12 @@ in {
   };
 
   config = mkIf cfg.enable {
-    modules.linux.oci._managedPaths.${cfg.baseDir} = {};
+    modules.linux.oci._managedPaths = {
+      ${cfg.baseDir} = {};
+      # Transcode segments and image caches churn by gigabytes and Jellyfin
+      # regenerates them, so snapshots of them would only pin dead blocks.
+      "${cfg.baseDir}/cache".properties."com.sun:auto-snapshot" = "false";
+    };
 
     modules.linux.oci.networks = mkIf (elem "default" cfg.networks) {
       default.enable = true;
@@ -100,7 +106,10 @@ in {
       volumes =
         [
           "${cfg.baseDir}/config:/config:rw"
-          "${cfg.baseDir}/cache:/cache:rw"
+          # The linuxserver image starts Jellyfin with
+          # JELLYFIN_CACHE_DIR=/config/cache, transcodes included, so the
+          # cache has to be mounted inside /config to land in its own dataset.
+          "${cfg.baseDir}/cache:/config/cache:rw"
         ]
         ++ lib.optionals (cfg.tvDir != null) [
           "${cfg.tvDir}:/data/tvshows:rw"

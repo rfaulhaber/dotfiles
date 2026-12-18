@@ -107,10 +107,10 @@
           atime = "off";
           xattr = "sa";
           compression = "lz4";
-          # services.zfs.autoSnapshot is enabled host-wide by the zfs module.
-          # Left on, every dataset here would accumulate snapshots of content
-          # Steam can re-download; the same setting has 75G pinned across the
-          # Plex and Jellyfin datasets in zroot.
+          # zfstools snapshots only datasets whose property is true. Pinning it
+          # false at the root keeps a dataset here from ever inheriting an
+          # opt-in, since everything on this pool is content Steam can
+          # re-download.
           "com.sun:auto-snapshot" = "false";
         };
         datasets = {
