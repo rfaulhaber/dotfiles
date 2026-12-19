@@ -26,11 +26,17 @@ in {
   # come from services.gnome.gnome-keyring and from the nixpkgs gnupg module
   # (which adds gcr for any gnome3-flavored pinentry), and that same module
   # already sets security.pam.services.login.enableGnomeKeyring.
+  #
+  # On Linux the SSH agent is gcr-ssh-agent, which gnome-keyring enables by
+  # default, rather than gpg-agent: gpg-agent's ssh emulation refuses
+  # mldsa44-ed25519 keys. gcr wraps OpenSSH's own ssh-agent and keeps key
+  # passphrases in the same keyring. nixpkgs starts it but leaves
+  # SSH_AUTH_SOCK to the desktop session, so it is exported here.
   config = mkIf cfg.enable ({
       programs.gnupg.agent =
         {
           enable = true;
-          enableSSHSupport = true;
+          enableSSHSupport = isDarwin;
         }
         // optionalAttrs isLinux {
           enableBrowserSocket = true;
@@ -53,5 +59,10 @@ in {
     # dischargeProperties never reads, so the extra attrs vanish silently.
     // optionalAttrs isLinux {
       services.gnome.gnome-keyring.enable = true;
+      environment.extraInit = mkIf config.services.gnome.gcr-ssh-agent.enable ''
+        if [ -z "$SSH_AUTH_SOCK" ] && [ -n "$XDG_RUNTIME_DIR" ]; then
+          export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/gcr/ssh"
+        fi
+      '';
     });
 }

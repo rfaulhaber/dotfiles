@@ -1,3 +1,3 @@
 {...}: {
-  imports = [./updatedb.nix ./ssh-agent.nix ./tmp-downloads.nix];
+  imports = [./updatedb.nix ./tmp-downloads.nix];
 }

@@ -183,15 +183,16 @@
         client = true;
       };
       gpg.enable = true;
-      systemd.modules = {
-        sshAgent.enable = true;
-        tmp-downloads.enable = true;
-      };
+      systemd.modules.tmp-downloads.enable = true;
       ssh = {
         enable = true;
         client = {
           enable = true;
-          deployAgent.enable = true;
+          sudoAgent.enable = true;
+          identities = {
+            default = "id_host_mldsa";
+            forge = "id_forge";
+          };
           remoteCompletion = {
             enable = true;
             hosts = ["atlas" "vulcan" "janus" "pallas" "hecate"];

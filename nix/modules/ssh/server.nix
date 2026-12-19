@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.services.ssh.server;
 in {
   options.modules.services.ssh.server = {
@@ -24,6 +25,15 @@ in {
       description = "Additional SSH keys to configure.";
       type = types.listOf types.str;
       default = [];
+    };
+
+    sudoKeys = mkOption {
+      description = ''
+        Keys pam_ssh_agent_auth accepts for sudo. They grant no login: they
+        are written to /etc/ssh/sudo_keys.d, which sshd never reads.
+      '';
+      type = types.listOf types.str;
+      default = import ./sudo-keys.nix;
     };
 
     port = mkOption {
@@ -119,8 +129,24 @@ in {
       # TODO support multiple users?
       user.openssh.authorizedKeys.keys = keys;
 
+      # Mirrors how nixpkgs writes authorized_keys.d: a root-owned store file,
+      # so nothing running as the user can add a key sudo would trust.
+      environment.etc."ssh/sudo_keys.d/${config.user.name}" = {
+        mode = "0444";
+        text = concatStringsSep "\n" cfg.sudoKeys + "\n";
+      };
+
       # nixpkgs' sudo and sudo-rs modules opt their own PAM service in; this
       # only switches pam_ssh_agent_auth on.
-      security.pam.sshAgentAuth.enable = true;
+      security.pam.sshAgentAuth = {
+        enable = true;
+        # Login keys stay trusted for sudo until every hub forwards its sudo
+        # agent instead of its login agent; dropping authorized_keys.d then
+        # leaves the sudo keys as the only way to pass.
+        authorizedKeysFiles = [
+          "/etc/ssh/sudo_keys.d/%u"
+          "/etc/ssh/authorized_keys.d/%u"
+        ];
+      };
     };
 }

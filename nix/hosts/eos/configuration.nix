@@ -77,7 +77,7 @@
       gpg.enable = true;
       ssh.client = {
         enable = true;
-        deployAgent.enable = true;
+        sudoAgent.enable = true;
         identities = {
           fleet = "id_host_mldsa";
           forge = "id_forge";

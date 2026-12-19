@@ -55,13 +55,6 @@ in {
           # Overlay-only: ens3 faces the internet, and the provider's web
           # console is the fallback if netbird is down.
           allowedSources = [];
-          # Deploy key held by the scoped agent hyperion forwards here
-          # (see deployAgent in nix/modules/ssh/client.nix); authorizes
-          # pam_ssh_agent_auth sudo for deploy-rs on janus only.
-          extraKeys = [
-            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJqkUnhTJdiPckPuOSRSehi4GHCc1E0niIH28Klx0nQx janus-deploy@hyperion"
-            "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIONnZLO3QG4DCU61LSiTrfTlXQtasRneSIc5yoeTtalw janus-deploy@eos"
-          ];
         };
       };
       netbird = {

@@ -45,12 +45,12 @@ in {
       };
     };
 
-    deployAgent.enable = mkOption {
+    sudoAgent.enable = mkOption {
       description = ''
-        If true, run a dedicated ssh-agent holding only the janus deploy
-        key and forward it to janus, restoring pam_ssh_agent_auth sudo
-        there without exposing the fleet agent. Runs as a systemd user
-        unit on Linux and a launchd user agent on macOS.
+        If true, run a dedicated ssh-agent holding only id_janus_deploy, a
+        key spokes trust for pam_ssh_agent_auth sudo but not for login, and
+        forward it to every fleet host in place of the login agent. Runs as
+        a systemd user unit on Linux and a launchd user agent on macOS.
       '';
       type = types.bool;
       default = false;
@@ -58,10 +58,14 @@ in {
   };
 
   config = let
-    deployAgentSocket = "${cfg.sshPath}/janus-deploy.sock";
-    deployAgentKey = "${cfg.sshPath}/id_janus_deploy";
-    deployForward = optionalAttrs cfg.deployAgent.enable {
-      ForwardAgent = deployAgentSocket;
+    sudoAgentSocket = "${cfg.sshPath}/sudo-agent.sock";
+    sudoAgentKey = "${cfg.sshPath}/id_janus_deploy";
+    # The login agent is never forwarded: root on a spoke could use it as a
+    # signing oracle to log into every other host that trusts these keys.
+    # The sudo agent's key grants sudo only to someone already logged in, so
+    # forwarding it gives root nothing it doesn't already have.
+    sudoForward = optionalAttrs cfg.sudoAgent.enable {
+      ForwardAgent = sudoAgentSocket;
     };
     hostKeys = import ./host-keys.nix;
     inherit (import ./fleet.nix) netbirdName;
@@ -79,8 +83,8 @@ in {
         StrictHostKeyChecking = "yes";
       }
       // identityFile cfg.identities.fleet;
-    lanAlias = name: fleetAlias name fleet.${name}.address // {ForwardAgent = true;};
-    netbirdAlias = name: fleetAlias name (netbirdName name) // {ForwardAgent = true;};
+    lanAlias = name: fleetAlias name fleet.${name}.address // sudoForward;
+    netbirdAlias = name: fleetAlias name (netbirdName name) // sudoForward;
   in
     mkIf cfg.enable ({
         programs.ssh.knownHosts =
@@ -149,17 +153,9 @@ in {
               AddKeysToAgent = "yes";
             };
 
-            # The fleet agent is never forwarded to janus: it terminates
-            # untrusted internet traffic, so root there could use a forwarded
-            # agent socket as a signing oracle against every host that trusts
-            # these keys. With deployAgent enabled we instead forward a
-            # dedicated agent holding only the janus deploy key, giving
-            # pam_ssh_agent_auth a key to challenge for sudo while the socket
-            # grants nothing janus's root doesn't already have.
-            #
             # janus accepts no SSH on its public address; if the overlay is
             # down, the provider's web console is the way in.
-            "janus" = fleetAlias "janus" (netbirdName "janus") // deployForward;
+            "janus" = netbirdAlias "janus";
 
             "hecate" = lanAlias "hecate";
             "hecate-netbird" = netbirdAlias "hecate";
@@ -171,22 +167,23 @@ in {
         };
       }
       // optionalAttrs (!isDarwin) {
-        systemd.user.services.janus-deploy-agent = mkIf cfg.deployAgent.enable {
-          description = "Scoped ssh-agent for janus deploy sudo";
+        systemd.user.services.sudo-agent = mkIf cfg.sudoAgent.enable {
+          description = "Scoped ssh-agent for fleet sudo";
           wantedBy = ["default.target"];
           unitConfig = {
             ConditionUser = "!@system";
-            ConditionPathExists = deployAgentKey;
+            ConditionPathExists = sudoAgentKey;
           };
           serviceConfig = {
             Type = "forking";
-            Environment = "SSH_AUTH_SOCK=${deployAgentSocket}";
-            ExecStartPre = "${pkgs.coreutils}/bin/rm -f ${deployAgentSocket}";
-            ExecStart = "${pkgs.openssh}/bin/ssh-agent -a ${deployAgentSocket}";
-            # The deploy key is deliberately passphrase-less so this add is
-            # non-interactive; its only authority is login/sudo on janus,
-            # and hyperion compromise already yields the primary agent.
-            ExecStartPost = "${pkgs.openssh}/bin/ssh-add ${deployAgentKey}";
+            Environment = "SSH_AUTH_SOCK=${sudoAgentSocket}";
+            ExecStartPre = "${pkgs.coreutils}/bin/rm -f ${sudoAgentSocket}";
+            ExecStart = "${pkgs.openssh}/bin/ssh-agent -a ${sudoAgentSocket}";
+            # The key is deliberately passphrase-less so this add is
+            # non-interactive; its only authority is sudo for a session that
+            # already logged in, and hub compromise already yields the login
+            # agent.
+            ExecStartPost = "${pkgs.openssh}/bin/ssh-add ${sudoAgentKey}";
             StandardOutput = "null";
             Restart = "on-failure";
             SuccessExitStatus = "0 2";
@@ -194,31 +191,31 @@ in {
         };
       }
       // optionalAttrs isDarwin {
-        launchd.user.agents.janus-deploy-agent = mkIf cfg.deployAgent.enable {
+        launchd.user.agents.sudo-agent = mkIf cfg.sudoAgent.enable {
           serviceConfig = {
-            Label = "com.user.janus-deploy-agent";
+            Label = "com.user.sudo-agent";
             # launchd needs a job that stays in the foreground. In command
             # mode ssh-agent execs its command as that job and serves the
             # socket from a child that exits once the command does, so the
             # script re-enters itself as the command to load the key and hold.
             ProgramArguments = [
               (lib.getExe (pkgs.writeShellApplication {
-                name = "janus-deploy-agent";
+                name = "sudo-agent";
                 runtimeInputs = [pkgs.openssh pkgs.coreutils];
                 text = ''
                   if [ "''${1:-}" = hold ]; then
-                    ssh-add "${deployAgentKey}"
+                    ssh-add "${sudoAgentKey}"
                     exec sleep infinity
                   fi
-                  [ -f "${deployAgentKey}" ] || exit 0
-                  rm -f "${deployAgentSocket}"
-                  exec ssh-agent -a "${deployAgentSocket}" "$0" hold
+                  [ -f "${sudoAgentKey}" ] || exit 0
+                  rm -f "${sudoAgentSocket}"
+                  exec ssh-agent -a "${sudoAgentSocket}" "$0" hold
                 '';
               }))
             ];
             RunAtLoad = true;
             KeepAlive = {SuccessfulExit = false;};
-            StandardErrorPath = "/tmp/janus-deploy-agent.err";
+            StandardErrorPath = "/tmp/sudo-agent.err";
           };
         };
       });
