@@ -78,6 +78,10 @@
       ssh.client = {
         enable = true;
         deployAgent.enable = true;
+        identities = {
+          fleet = "id_host_mldsa";
+          forge = "id_forge";
+        };
       };
     };
   };

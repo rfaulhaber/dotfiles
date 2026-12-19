@@ -22,6 +22,29 @@ in {
       apply = builtins.toString;
     };
 
+    # ssh_config accumulates IdentityFile across every matching Host block and
+    # the "*" block is written last, so the fleet and forge keys are offered
+    # before the default one rather than instead of it.
+    identities = {
+      default = mkOption {
+        description = "Key file under sshPath offered to every host, after any more specific key below.";
+        type = types.str;
+        default = "id_host";
+      };
+
+      fleet = mkOption {
+        description = "Key file under sshPath offered first to fleet hosts. Null offers only the default.";
+        type = types.nullOr types.str;
+        default = null;
+      };
+
+      forge = mkOption {
+        description = "Key file under sshPath offered first to git forges. Null offers only the default.";
+        type = types.nullOr types.str;
+        default = null;
+      };
+    };
+
     deployAgent.enable = mkOption {
       description = ''
         If true, run a dedicated ssh-agent holding only the janus deploy
@@ -43,14 +66,19 @@ in {
     hostKeys = import ./host-keys.nix;
     inherit (import ./fleet.nix) netbirdName;
     fleet = (import ./fleet.nix).hosts;
+    identityFile = file:
+      optionalAttrs (file != null) {IdentityFile = "${cfg.sshPath}/${file}";};
+    forgeIdentity = identityFile cfg.identities.forge;
     # An unknown or changed host key fails outright instead of prompting: a
     # prompt accepted for an impostor would hand it the forwarded agent.
-    fleetAlias = name: hostName: {
-      HostName = hostName;
-      User = config.user.name;
-      Port = fleet.${name}.port;
-      StrictHostKeyChecking = "yes";
-    };
+    fleetAlias = name: hostName:
+      {
+        HostName = hostName;
+        User = config.user.name;
+        Port = fleet.${name}.port;
+        StrictHostKeyChecking = "yes";
+      }
+      // identityFile cfg.identities.fleet;
     lanAlias = name: fleetAlias name fleet.${name}.address // {ForwardAgent = true;};
     netbirdAlias = name: fleetAlias name (netbirdName name) // {ForwardAgent = true;};
   in
@@ -70,8 +98,7 @@ in {
 
           settings = let
             mkLocalHostname = n: "192.168.0.${n}";
-            inherit (cfg) sshPath;
-            defaultIdentityFile = "${sshPath}/id_host";
+            defaultIdentityFile = "${cfg.sshPath}/${cfg.identities.default}";
           in {
             "*" =
               {
@@ -98,16 +125,20 @@ in {
             "atlas" = lanAlias "atlas";
             "atlas-netbird" = netbirdAlias "atlas";
 
-            "github.com" = {
-              HostName = "github.com";
-              PreferredAuthentications = "publickey";
-            };
+            "github.com" =
+              {
+                HostName = "github.com";
+                PreferredAuthentications = "publickey";
+              }
+              // forgeIdentity;
 
-            "git.3679.space" = {
-              HostName = "git.3679.space";
-              Port = 3402;
-              PreferredAuthentications = "publickey";
-            };
+            "git.3679.space" =
+              {
+                HostName = "git.3679.space";
+                Port = 3402;
+                PreferredAuthentications = "publickey";
+              }
+              // forgeIdentity;
 
             "pallas" = lanAlias "pallas";
             "pallas-netbird" = netbirdAlias "pallas";
