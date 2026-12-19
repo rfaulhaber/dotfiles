@@ -39,6 +39,8 @@
     "http://vulcan.netbird.selfhosted:4966?priority=50"
   ];
 
+  gcOptions = "--delete-older-than 7d";
+
   substituters =
     lib.filter
     (s: !(lib.hasInfix config.networking.hostName s))
@@ -122,7 +124,7 @@ in {
         {
           gc = lib.mkIf (config.nix.enable || isLinux) ({
               automatic = true;
-              options = "--delete-older-than 7d";
+              options = gcOptions;
             }
             // lib.optionalAttrs isLinux {
               dates = "weekly";
@@ -158,5 +160,29 @@ in {
           extra-substituters = substituters;
           extra-trusted-public-keys = trustedPublicKeys;
         };
+
+      # Stands in for nix.gc, which nix-darwin refuses without nix.enable;
+      # reusing its label keeps the two mutually exclusive. Determinate Nixd's
+      # own collector reclaims only unreachable paths, when the disk runs low,
+      # and never expires a generation, so on its own every system generation
+      # stays rooted and it ends up re-sweeping /nix/store/.links every couple
+      # of minutes without freeing anything.
+      launchd.daemons.nix-gc = lib.mkIf (!config.nix.enable) {
+        serviceConfig = {
+          ProgramArguments =
+            ["/nix/var/nix/profiles/default/bin/nix-collect-garbage"]
+            ++ lib.splitString " " gcOptions;
+          StartCalendarInterval = [
+            {
+              Weekday = 7;
+              Hour = 3;
+              Minute = 15;
+            }
+          ];
+          RunAtLoad = false;
+          ProcessType = "Background";
+          LowPriorityIO = true;
+        };
+      };
     };
 }
