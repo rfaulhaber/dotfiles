@@ -103,6 +103,15 @@ in {
         };
         inherit (cfg) extraConfig;
         ports = [cfg.port];
+        # Only the ML-DSA key, which the hubs pin (host-keys.nix). The default
+        # list adds RSA and Ed25519 keys no client verifies; without them a
+        # client older than OpenSSH 10.6 can't connect at all.
+        hostKeys = [
+          {
+            path = "/etc/ssh/ssh_host_mldsa44_ed25519_key";
+            type = "mldsa44-ed25519";
+          }
+        ];
       };
 
       # Make Ghostty terminfo available for incoming SSH sessions. When
