@@ -140,13 +140,10 @@ in {
       # only switches pam_ssh_agent_auth on.
       security.pam.sshAgentAuth = {
         enable = true;
-        # Login keys stay trusted for sudo until every hub forwards its sudo
-        # agent instead of its login agent; dropping authorized_keys.d then
-        # leaves the sudo keys as the only way to pass.
-        authorizedKeysFiles = [
-          "/etc/ssh/sudo_keys.d/%u"
-          "/etc/ssh/authorized_keys.d/%u"
-        ];
+        # Hubs forward only their sudo agent, so only its keys are trusted
+        # here. Trusting login keys too would let sudo pass for anyone who
+        # can reach a forwarded login agent.
+        authorizedKeysFiles = ["/etc/ssh/sudo_keys.d/%u"];
       };
     };
 }
