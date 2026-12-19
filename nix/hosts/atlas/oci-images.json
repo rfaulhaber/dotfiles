@@ -8,7 +8,7 @@
   "calibre": {
     "image": {
       "version": "latest",
-      "digest": "sha256:fe04361904c585c3fed54b2f61ab84278f8142377f869108f7edd4bcf62ad446"
+      "digest": "sha256:dc3f07af6c3e015b8e7a81355aa03de6c9041cd0d35548d123d454a8f9ac9d7a"
     }
   },
   "calibre-web-auto": {
@@ -38,7 +38,7 @@
   "gluetun": {
     "image": {
       "version": "latest",
-      "digest": "sha256:a85ba0df2ff5ccfc4a0554f18bbde9d2cc48aa50bc1db609552b454495c89cd3"
+      "digest": "sha256:31f4c646cc951549cb4ec7cdf30fbf4089587b580634f623f34fe5233a9645a3"
     }
   },
   "grafana": {
@@ -50,12 +50,12 @@
   "immich": {
     "image": {
       "version": "release",
-      "digest": "sha256:28d427a66d98fd2812211fb596639eab213d3450472b458601cf8de8d2e81440"
+      "digest": "sha256:88829492f94adbfd74200408039fb0be870ebeff1c374976a55a8bfdc7f90ed0"
     },
     "postgres": {
       "image": {
         "version": "19-vectorchord1.5.0-pgvector0.8.7",
-        "digest": "sha256:863f1c5e9c787db7f8f3e3317eec2207d64d56e4798ef66b5cc7462f11e5cef4"
+        "digest": "sha256:a1c18549fff597b92a7b7dbe25aac3f0a284195b2ca49d89a5fb15a1a226e0c3"
       }
     },
     "redis": {
@@ -128,7 +128,7 @@
   "nzbget": {
     "image": {
       "version": "latest",
-      "digest": "sha256:cb1044e2ae4ba95dd2f2b26b5501ee308880ec9ce94240b51110752e82106977"
+      "digest": "sha256:e9e77ee1f651ed67d1b05dac6dbbac0e07ef59d0fde0a18b82f11ca5475bcd47"
     }
   },
   "paperless": {
@@ -176,7 +176,7 @@
   "recyclarr": {
     "image": {
       "version": "9",
-      "digest": "sha256:65ddc1e37d3c85c19ac2fc0aacffe02595c805264014754060c418c1bf431691"
+      "digest": "sha256:943f593c32a28ef808a29e376adee475ec3fd17bfa85289285e3c5c18a4a1d9b"
     }
   },
   "requestrr": {
@@ -212,7 +212,7 @@
   "sonarr": {
     "image": {
       "version": "latest",
-      "digest": "sha256:b1741c12b620ed9345bafd5b0266c28ac8c44b46a3ee8548ab0f15c501d54156"
+      "digest": "sha256:cc6192b35a9e29b784f7ea5f5d0aed048efbecc31289283c502814c51cb56ec7"
     }
   },
   "soularr": {
@@ -224,7 +224,7 @@
   "syncthing": {
     "image": {
       "version": "latest",
-      "digest": "sha256:5909827c8830dea5fd0b6c7fbed9139861bc9618516e12d7c8270a2c597fdb86"
+      "digest": "sha256:f48292008d25ac2322d009866166d26ef0fcd3ae9a469ddb6c3b19f9bedd51dc"
     }
   },
   "tautulli": {
@@ -242,7 +242,7 @@
   "vikunja": {
     "image": {
       "version": "latest",
-      "digest": "sha256:35d937baf3b5d5803bed6b9e11d007448b7b536df9e4346dc35551e1072636c3"
+      "digest": "sha256:16a1048ae97df4a591b5f58e7481445c96a1fbc66bf63c0d76533259612f200a"
     }
   },
   "sure": {
