@@ -4,7 +4,7 @@
   pkgs,
   ...
 }: let
-  inherit (lib) mkOption mkEnableOption mkIf mkMerge types;
+  inherit (lib) mkOption mkEnableOption mkIf mkMerge types listToAttrs head splitString;
   cfg = config.modules.services.remote-builder;
 
   # Both halves of the pair agree on these. vulcan is pinned by IP for the
@@ -13,7 +13,8 @@
   builderUser = "nixremote";
   builderHost = "192.168.0.105"; # vulcan
   builderPort = 13308;
-  builderHostKey = (import ../../../ssh/host-keys.nix).vulcan;
+  builderHostKeys = (import ../../../ssh/host-keys.nix).vulcan;
+  inherit (import ../../../ssh/fleet.nix) hostKeyAlgorithms;
 in {
   options.modules.services.remote-builder = {
     server = {
@@ -105,11 +106,16 @@ in {
             HostName ${builderHost}
             Port ${toString builderPort}
             IdentitiesOnly yes
+            HostKeyAlgorithms ${hostKeyAlgorithms}
         '';
-        knownHosts.vulcan-builder = {
-          hostNames = ["[${builderHost}]:${toString builderPort}"];
-          publicKey = builderHostKey;
-        };
+        knownHosts = listToAttrs (map (key: {
+            name = "vulcan-builder-${head (splitString " " key)}";
+            value = {
+              hostNames = ["[${builderHost}]:${toString builderPort}"];
+              publicKey = key;
+            };
+          })
+          builderHostKeys);
       };
     })
   ];

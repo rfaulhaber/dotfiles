@@ -55,6 +55,7 @@ def _remote-completion-fetch [host: record, dir: string, prefix: string]: nothin
     -o IdentitiesOnly=yes -o IdentityAgent=none -o $"IdentityFile=($c.keyFile)"
     -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o UserKnownHostsFile=/dev/null
     -o $"GlobalKnownHostsFile=($c.knownHosts)" -o $"HostKeyAlias=($host.hostKeyAlias)"
+    -o $"HostKeyAlgorithms=($c.hostKeyAlgorithms)"
     -o $"ConnectTimeout=($c.timeout)" -o ServerAliveInterval=1 -o ServerAliveCountMax=2
     -o ControlMaster=auto -o $"ControlPath=($c.controlPath)" -o ControlPersist=60s
     -o LogLevel=QUIET

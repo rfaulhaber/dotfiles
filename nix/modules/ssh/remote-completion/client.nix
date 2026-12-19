@@ -32,7 +32,7 @@
   # `hosts` can't be reached even through a stray alias.
   knownHosts =
     pkgs.writeText "remote-completion-known-hosts"
-    (lib.concatMapStrings (name: "${name} ${hostKeys.${name}}\n") cfg.hosts);
+    (lib.concatMapStrings (name: lib.concatMapStrings (key: "${name} ${key}\n") hostKeys.${name}) cfg.hosts);
 
   settings = {
     inherit (cfg) commands keyFile timeout maxEntries sshCommands;
@@ -50,6 +50,7 @@
     ssh = "${pkgs.openssh}/bin/ssh";
     timeoutBin = "${pkgs.coreutils}/bin/timeout";
     knownHosts = "${knownHosts}";
+    inherit (fleet) hostKeyAlgorithms;
     controlPath = "${sshCfg.sshPath}/remote-completion-%C";
   };
 

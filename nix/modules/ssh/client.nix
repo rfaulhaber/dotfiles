@@ -5,7 +5,7 @@
   isDarwin,
   ...
 }: let
-  inherit (lib) mkOption types mkIf optional optionalAttrs mapAttrs;
+  inherit (lib) mkOption types mkIf optional optionalAttrs listToAttrs concatLists mapAttrsToList head splitString;
   cfg = config.modules.services.ssh.client;
 in {
   options.modules.services.ssh.client = {
@@ -68,7 +68,7 @@ in {
       ForwardAgent = sudoAgentSocket;
     };
     hostKeys = import ./host-keys.nix;
-    inherit (import ./fleet.nix) netbirdName;
+    inherit (import ./fleet.nix) netbirdName hostKeyAlgorithms;
     fleet = (import ./fleet.nix).hosts;
     identityFile = file:
       optionalAttrs (file != null) {IdentityFile = "${cfg.sshPath}/${file}";};
@@ -81,20 +81,27 @@ in {
         User = config.user.name;
         Port = fleet.${name}.port;
         StrictHostKeyChecking = "yes";
+        HostKeyAlgorithms = hostKeyAlgorithms;
       }
       // identityFile cfg.identities.fleet;
     lanAlias = name: fleetAlias name fleet.${name}.address // sudoForward;
     netbirdAlias = name: fleetAlias name (netbirdName name) // sudoForward;
   in
     mkIf cfg.enable ({
-        programs.ssh.knownHosts =
-          mapAttrs (name: host: {
-            hostNames =
-              map (h: "[${h}]:${toString host.port}")
-              (optional (host.address != null) host.address ++ [(netbirdName name)]);
-            publicKey = hostKeys.${name};
-          })
-          fleet;
+        # knownHosts takes one key per entry, so each pinned key gets its own,
+        # named after the host and the key type.
+        programs.ssh.knownHosts = listToAttrs (concatLists (mapAttrsToList (name: host:
+            map (key: {
+              name = "${name}-${head (splitString " " key)}";
+              value = {
+                hostNames =
+                  map (h: "[${h}]:${toString host.port}")
+                  (optional (host.address != null) host.address ++ [(netbirdName name)]);
+                publicKey = key;
+              };
+            })
+            hostKeys.${name})
+          fleet));
 
         home.programs.ssh = {
           enable = true;

@@ -3,6 +3,11 @@
 {
   netbirdName = name: "${name}.netbird.selfhosted";
 
+  # Without this ssh prefers a pinned ed25519 key over a pinned ML-DSA one,
+  # because the default order lists ed25519 first. The leading ^ keeps the
+  # rest of the default list after it.
+  hostKeyAlgorithms = "^ssh-mldsa44-ed25519";
+
   hosts = {
     atlas = {
       address = "192.168.0.3";
