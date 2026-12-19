@@ -98,19 +98,8 @@ in {
             "atlas" = lanAlias "atlas";
             "atlas-netbird" = netbirdAlias "atlas";
 
-            "codeberg.org" = {
-              HostName = "codeberg.org";
-              PreferredAuthentications = "publickey";
-              AddressFamily = "inet";
-            };
-
             "github.com" = {
               HostName = "github.com";
-              PreferredAuthentications = "publickey";
-            };
-
-            "gitlab.com" = {
-              HostName = "gitlab.com";
               PreferredAuthentications = "publickey";
             };
 
@@ -123,22 +112,10 @@ in {
             "pallas" = lanAlias "pallas";
             "pallas-netbird" = netbirdAlias "pallas";
 
-            "*sr.ht" = {
-              PreferredAuthentications = "publickey";
-              AddressFamily = "inet";
-            };
-
             "nix-installer" = {
               HostName = mkLocalHostname "190";
               User = "nixos";
               AddKeysToAgent = "yes";
-            };
-
-            "steamdeck" = {
-              HostName = mkLocalHostname "226";
-              User = "deck";
-              ForwardAgent = true;
-              Port = 27077;
             };
 
             # The fleet agent is never forwarded to janus: it terminates
