@@ -3,7 +3,8 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.filebrowser;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -252,11 +253,9 @@ in {
       '';
       "filebrowser-config" = {
         content = configContent;
-        # World-readable so the non-root container user (uid 1000) can
-        # read it through the bind mount. The file lives under
-        # /run/secrets/ which is itself only traversable by members of
-        # the keys group + container runtimes podman exposes.
-        mode = "0444";
+        # Holds the OIDC client secret; owned by the container user so it
+        # stays readable through the bind mount.
+        inherit (cfg.user) uid gid;
       };
     };
 
