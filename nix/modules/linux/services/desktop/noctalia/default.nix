@@ -5,7 +5,8 @@
   inputs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.desktop.noctalia;
   yubikey = config.modules.services.yubikey;
 
@@ -14,17 +15,6 @@ with lib; let
   # text field would then have no way to reach the password.
   pinLock = yubikey.enable && yubikey.pinAtLogin;
   lockPamService = "noctalia-lock";
-  lockAuth = config.security.pam.services.${lockPamService}.rules.auth;
-
-  # Gates pam_u2f on input shaped like this key's numeric PIN, so a mistyped
-  # password is never spent against the PIN retry counter. pam_exec writes the
-  # secret to stdin without a trailing newline; `read` keeps it intact. The
-  # digits are spelled out because a UTF-8 locale lets `[0-9]` match
-  # fullwidth and Arabic-Indic digits too.
-  pinShaped = pkgs.writeShellScript "noctalia-lock-pin-shaped" ''
-    IFS= read -r -d "" secret || true
-    [[ $secret =~ ^[0123456789]{4,63}$ ]]
-  '';
 
   noctaliaSettings = import ./config.nix {
     inherit lib;
@@ -110,15 +100,6 @@ in {
   config = mkIf cfg.enable {
     assertions = [
       {
-        # The pin-shaped rule's jump skips exactly one rule, so anything a
-        # future nixpkgs inserts between it and pam_deny would be the rule
-        # skipped, and u2f would see a non-PIN secret.
-        assertion =
-          !pinLock
-          || attrNames (filterAttrs (_: r: r.enable && r.order > lockAuth.pin-shaped.order && r.order < lockAuth.deny.order) lockAuth) == ["u2f"];
-        message = "PAM service ${lockPamService}: u2f must be the only auth rule between pin-shaped and deny";
-      }
-      {
         assertion = config.modules.desktop.environment.isWayland;
         message = "Must use noctalia with a wayland desktop";
       }
@@ -149,26 +130,8 @@ in {
       settings = noctaliaSettings;
     };
 
-    # The password first, then the same text as the key's PIN plus a touch.
-    # A PIN failing pam_unix on the way costs no wait: libpam applies the
-    # failure delay only when the whole stack fails.
-    security.pam.services.${lockPamService} = mkIf pinLock {
-      rules.auth = {
-        # pam_exec reports a failed check as PAM_SYSTEM_ERR, which the lock
-        # screen would show as "System error" after a mistyped password.
-        # Skipping u2f lands on pam_deny instead, so the attempt fails as an
-        # ordinary authentication failure.
-        pin-shaped = {
-          order = lockAuth.unix.order + 25;
-          control = "[success=ok default=1]";
-          modulePath = "${config.security.pam.package}/lib/security/pam_exec.so";
-          args = ["quiet" "quiet_log" "expose_authtok" "${pinShaped}"];
-        };
-        u2f = {
-          order = lockAuth.unix.order + 50;
-          settings.pinverification = 1;
-        };
-      };
-    };
+    # Listing the service also defines it, with the default stack: pam_unix as
+    # `unix`, then pam_u2f, which the yubikey module moves behind the PIN check.
+    modules.services.yubikey.passwordOrPinServices = mkIf pinLock [lockPamService];
   };
 }

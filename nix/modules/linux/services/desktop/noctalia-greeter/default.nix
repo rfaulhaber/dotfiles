@@ -5,8 +5,22 @@
   inputs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.desktop.noctalia-greeter;
+  yubikey = config.modules.services.yubikey;
+  pinLogin = yubikey.enable && yubikey.pinAtLogin;
+
+  # greetd's auth is a bare `substack login`, which asks for the PIN first.
+  # Under pinLogin it takes copies of login's rules instead, so the yubikey
+  # module can reorder them here without touching TTY logins. `order` is a
+  # default so that reordering wins; `args` is left to be derived from
+  # `settings` again, since copying both would list every argument twice.
+  copyRule = rule:
+    {
+      order = mkDefault rule.order;
+    }
+    // getAttrs ["enable" "control" "modulePath" "settings"] rule;
 
   # The greeter runs its own compositor and cannot read niri's config, so the
   # output geometry has to be restated in its own syntax. Derive it from the
@@ -32,9 +46,9 @@ with lib; let
     # message is the FIDO touch cue and no password is ever requested. The
     # greeter still holds create_session — and therefore that cue — behind a
     # non-empty password field until empty submissions are permitted. With
-    # pinAtLogin the field carries the FIDO2 PIN instead, which an empty
-    # submission can never satisfy.
-    auth.allow_empty_password = with config.modules.services.yubikey; enable && !pinAtLogin;
+    # pinAtLogin the field carries the password or the FIDO2 PIN instead,
+    # which an empty submission can never satisfy.
+    auth.allow_empty_password = yubikey.enable && !pinLogin;
     # Wallpaper is deliberately absent: any key here would shadow the
     # per-output images the shell syncs into the greeter's state dir. Font and
     # theme mode are absent too, because the greeter honors them here only
@@ -90,9 +104,24 @@ in {
     # was handed `--cmd niri-session` directly.
     environment.pathsToLink = ["/share/wayland-sessions"];
 
+    security.pam.services.greetd.rules.auth = mkIf pinLogin (
+      {login.enable = false;}
+      // mapAttrs (_: copyRule) config.security.pam.services.login.rules.auth
+    );
+    modules.services.yubikey.passwordOrPinServices = mkIf pinLogin ["greetd"];
+
     services.displayManager.noctalia-greeter = {
       enable = true;
-      package = pkgs.noctalia-greeter;
+      # The greeter answers only the first secret prompt with the typed input
+      # and shows any later one as a fresh prompt; the patch hands the same
+      # input to the PIN prompt that follows a failed password.
+      package =
+        if pinLogin
+        then
+          pkgs.noctalia-greeter.overrideAttrs (old: {
+            patches = (old.patches or []) ++ [./reuse-secret-for-pin.patch];
+          })
+        else pkgs.noctalia-greeter;
       settings = recursiveUpdate derivedSettings cfg.settings;
       # Auto-sync fires on every wallpaper rotation, usually unattended, so
       # without this each one would raise an authentication prompt. The
