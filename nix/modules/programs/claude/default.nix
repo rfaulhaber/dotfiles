@@ -225,7 +225,21 @@ in {
         fi
       fi
 
-      direnv export bash >"$CLAUDE_ENV_FILE" 2>/dev/null || true
+      # Bash tool calls reset the cwd, so CwdChanged runs can overlap while a
+      # cold nix-direnv evaluation is in flight. Interleaved writes once left
+      # a file that every later Bash call in the session failed to source.
+      # Serialize on a lock, validate, and rename into place, so a failed or
+      # killed export leaves the previous file untouched. The temp and lock
+      # names must not end in .sh, the suffix Claude Code sources.
+      tmp=$(mktemp "$CLAUDE_ENV_FILE.XXXXXX") || exit 0
+      trap 'rm -f "$tmp"' EXIT
+      trap 'exit 0' TERM INT HUP
+      {
+        ${pkgs.util-linux}/bin/flock -w 110 9 || exit 0
+        direnv export bash >"$tmp" 2>/dev/null || exit 0
+        ${pkgs.bash}/bin/bash -n "$tmp" 2>/dev/null || exit 0
+        mv -f "$tmp" "$CLAUDE_ENV_FILE"
+      } 9>"$CLAUDE_ENV_FILE.lock"
       exit 0
     '';
 
