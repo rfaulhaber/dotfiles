@@ -4,11 +4,16 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.services.keepalived;
 
+  # dig exits 0 on any reply, REFUSED and SERVFAIL included, so the exit
+  # status alone would keep the VIP on a resolver that answers but can't
+  # resolve. Require an actual A record in the answer.
   healthCheckScript = pkgs.writeShellScript "check-dns" ''
-    ${pkgs.dig}/bin/dig @127.0.0.1 +short +time=2 +tries=1 google.com > /dev/null 2>&1
+    ${pkgs.dig}/bin/dig @127.0.0.1 +short +time=2 +tries=1 google.com A 2>/dev/null \
+      | ${pkgs.gnugrep}/bin/grep -qE '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'
   '';
 in {
   options.modules.services.keepalived = {
