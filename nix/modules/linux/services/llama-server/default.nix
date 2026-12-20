@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.services.llama-server;
 
   modelsDir = "${cfg.dataDir}/models";
@@ -259,6 +260,8 @@ in {
         owner = config.user.name;
         group = config.user.group;
         mode = "0755";
+        # Model files and the download cache, all re-downloadable.
+        backup = false;
       };
     };
 

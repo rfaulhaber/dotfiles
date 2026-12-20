@@ -161,11 +161,14 @@
             owner = config.user.name;
             group = config.user.group;
             mode = "0700";
+            backup = false;
           };
+          # Game installs, re-downloadable.
           publicDataset = mountpoint: {
             properties = {
               inherit mountpoint;
             };
+            backup = false;
             owner = config.user.name;
             group = config.user.group;
             mode = "0755";
@@ -173,12 +176,42 @@
         in {
           # systemd-tmpfiles grants wheel read access to /var/log/journal
           # through POSIX ACLs, which ZFS's default acltype=off silently drops.
-          "zroot/root".properties.acltype = "posix";
+          "zroot/root" = {
+            properties.acltype = "posix";
+            backup = false;
+          };
           "zroot/enc/home/${config.user.name}/cache" = cacheDataset "${config.user.home}/.cache";
           "zroot/enc/home/${config.user.name}/containers" = cacheDataset "${config.user.home}/.local/share/containers";
           "games/steam" = publicDataset "/games/steam";
           "games/heroic" = publicDataset "/games/heroic";
         };
+      };
+      # The only undo for home: this host takes no ZFS snapshots.
+      backup = {
+        enable = true;
+        # Off nights and weekends, so mid-morning, with a missed run caught up
+        # at the next boot.
+        schedule = "*-*-* 10:00:00";
+        inhibitsSleep = true;
+        # Created by hand under the zroot/enc encryption root, not declared in
+        # `zfs.datasets` above.
+        datasets = ["zroot/enc/home/${config.user.name}"];
+        # Cargo's target/ directories carry CACHEDIR.TAG and drop out on their
+        # own. These are the other re-downloadable bulk.
+        exclude = let
+          home = "${config.modules.services.backup.stageRoot}/zroot/enc/home/${config.user.name}";
+        in
+          ["node_modules" ".direnv"]
+          ++ map (p: "${home}/${p}") [
+            ".rustup/toolchains"
+            ".rustup/downloads"
+            ".cargo/registry"
+            ".cargo/git"
+            "go/pkg/mod"
+            ".m2/repository"
+            ".npm/_cacache"
+            ".local/share/pnpm"
+          ];
       };
       sudo-rs.enable = true;
       printing = {
