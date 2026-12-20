@@ -5,7 +5,7 @@
   isDarwin,
   ...
 }: let
-  inherit (lib) mkOption types mkIf optional optionalAttrs listToAttrs concatLists mapAttrsToList head splitString;
+  inherit (lib) mkOption types mkIf optional optionalAttrs listToAttrs concatLists mapAttrsToList imap0;
   cfg = config.modules.services.ssh.client;
 in {
   options.modules.services.ssh.client = {
@@ -88,11 +88,12 @@ in {
     netbirdAlias = name: fleetAlias name (netbirdName name) // sudoForward;
   in
     mkIf cfg.enable ({
-        # knownHosts takes one key per entry, so each pinned key gets its own,
-        # named after the host and the key type.
+        # knownHosts takes one key per entry, so each pinned key gets its own.
+        # Name by position, not key type: during a rotation the old and new
+        # keys share a type, and a type-based name would keep only one.
         programs.ssh.knownHosts = listToAttrs (concatLists (mapAttrsToList (name: host:
-            map (key: {
-              name = "${name}-${head (splitString " " key)}";
+            imap0 (i: key: {
+              name = "${name}-${toString i}";
               value = {
                 hostNames =
                   map (h: "[${h}]:${toString host.port}")
