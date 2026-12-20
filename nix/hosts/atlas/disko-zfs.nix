@@ -24,8 +24,7 @@
 # recreated/adopted by zfs-manage-datasets on first boot. Hand-created ones
 # with no declaration anywhere in the repo (recreate manually after a
 # from-scratch rebuild): data/downloads/{nzb,slskd,transmission},
-# data/files/archive{,/tumblr}, data/files/{org,sync} (encrypted, sops-held
-# keys), data/games/{exo/{3x,9x,dos},roms}, data/music, data/tv/gundam.
+# data/games/{exo/{3x,9x,dos},roms}, data/music, data/tv/gundam.
 {
   disko.devices = {
     disk = {

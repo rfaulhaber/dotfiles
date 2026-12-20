@@ -37,10 +37,61 @@
           # mounts. Note data/files and data/tv have child datasets with
           # their own mountpoints outside the parent's tree (/data/archive,
           # /data/gundam, ...).
-          "data/books".properties.mountpoint = "/data/books";
-          "data/files".properties.mountpoint = "/data/files";
-          "data/movies".properties.mountpoint = "/data/movies";
-          "data/tv".properties.mountpoint = "/data/tv";
+          # Staged only for Calibre's catalog: the books themselves can be
+          # fetched again and are excluded in modules.services.backup below.
+          "data/books" = {
+            properties.mountpoint = "/data/books";
+            backup = true;
+          };
+          # The children all mount outside /data/files, so a staged snapshot
+          # of this one would have no directories to mount them on.
+          "data/files" = {
+            properties.mountpoint = "/data/files";
+            backup = false;
+          };
+          "data/movies" = {
+            properties.mountpoint = "/data/movies";
+            backup = false;
+          };
+          "data/tv" = {
+            properties.mountpoint = "/data/tv";
+            backup = false;
+          };
+          # Hand-created, and declared so a rebuilt pool gets them back and
+          # each carries a backup decision. Declaring them changes nothing on
+          # the live pool: the properties below are its current local ones.
+          "data/files/archive" = {
+            properties.mountpoint = "/data/archive";
+            owner = "ryan";
+            group = "users";
+            backup = false;
+          };
+          "data/files/archive/tumblr" = {
+            properties.mountpoint = "/data/archive/tumblr";
+            owner = "ryan";
+            group = "users";
+            backup = true;
+          };
+          "data/files/org" = {
+            properties = {
+              mountpoint = "/data/org";
+              encryption = "aes-256-gcm";
+              keyformat = "raw";
+              keylocation = "file://${config.sops.secrets."org/zfs-key".path}";
+              canmount = "noauto";
+            };
+            backup = true;
+          };
+          "data/files/sync" = {
+            properties = {
+              mountpoint = "/data/sync";
+              encryption = "aes-256-gcm";
+              keyformat = "raw";
+              keylocation = "file://${config.sops.secrets."sync/zfs-key".path}";
+              canmount = "noauto";
+            };
+            backup = true;
+          };
           # Book drop folders: calibre's auto-add watch and CWA's ingest dir,
           # siblings of the bandcamp importer's dataset under data/import and
           # exposed over WebDAV by sftpgo; shelfmark delivers into calibre's.
@@ -54,18 +105,25 @@
             owner = "ryan";
             group = "users";
             mode = "0755";
+            # Transit only: whatever lands here is imported and deleted.
+            backup = false;
           };
           "data/import/calibre-web" = {
             properties.mountpoint = "/data/import/calibre-web";
             owner = "ryan";
             group = "users";
             mode = "0755";
+            # Transit only: whatever lands here is imported and deleted.
+            backup = false;
           };
           # LLM model store shared to vulcan over NFS (ollama blobs are
           # multi-GB sequential files, hence the large recordsize).
-          "data/llm/models".properties = {
-            mountpoint = "/data/llm/models";
-            recordsize = "1M";
+          "data/llm/models" = {
+            properties = {
+              mountpoint = "/data/llm/models";
+              recordsize = "1M";
+            };
+            backup = false;
           };
           # GrapheneOS WebDAV backup target, declared host-level (not via a
           # service module) so it survives swapping out the file server
@@ -87,6 +145,7 @@
             owner = "ryan";
             group = "users";
             mode = "0770";
+            backup = true;
           };
         };
         encryptedDatasets = {
@@ -106,6 +165,39 @@
             consumers = ["podman-sftpgo.service"];
           };
         };
+      };
+      backup = {
+        enable = true;
+        # Clear of the router's weekly reboot, Mondays at 03:00, which drops
+        # every open connection.
+        schedule = "*-*-* 04:00:00";
+        # About 200 Mbit/s of the house's 1 Gbit/s uplink, which vulcan's
+        # media servers share.
+        uploadLimitKiB = 25600;
+        # Off while the repository is seeded: a stage can outrun the check's
+        # 12 h grace.
+        healthcheck.enable = false;
+        exclude = let
+          stage = config.modules.services.backup.stageRoot;
+          books = "${stage}/data/books";
+        in
+          [
+            # Everything but the catalog, metadata.db and its -wal and -shm.
+            "${books}/*"
+            "!${books}/metadata.db*"
+          ]
+          # Seeding in stages, since an interrupted first upload keeps none
+          # of its progress and the Monday reboot must not land inside one.
+          # Each stage drops the next group once the previous run completes.
+          ++ map (ds: "${stage}/${ds}") [
+            # Stage 2, about 210 GiB.
+            "data/files/org"
+            "data/files/sync"
+            "data/files/graphene-backups"
+            "data/apps/immich/files"
+            # Stage 3, about 720 GiB.
+            "data/files/archive/tumblr"
+          ];
       };
       sudo-rs.enable = true;
       observability-agent = {
