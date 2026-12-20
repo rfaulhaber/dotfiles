@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.services.zfs;
 in {
   options.modules.services.zfs = {
@@ -50,6 +51,16 @@ in {
             type = types.nullOr types.str;
             default = null;
             example = "0700";
+          };
+          backup = mkOption {
+            description = ''
+              Whether `modules.services.backup` stages this dataset from a
+              snapshot. Null is "not yet decided", which fails evaluation
+              on a host with backups enabled, so every dataset carries an
+              explicit decision.
+            '';
+            type = types.nullOr types.bool;
+            default = null;
           };
         };
       });
@@ -133,7 +144,9 @@ in {
               # Pass the dataset spec via a file instead of argv: nushell's
               # shebang-script argv parser treats `{...}` as a record literal and
               # re-serializes it, double-encoding the JSON before main() sees it.
-              datasetsFile = pkgs.writeText "zfs-datasets.json" (builtins.toJSON cfg.datasets);
+              # `backup` is for the backup module; leaving it out keeps a
+              # backup decision from changing this unit on every ZFS host.
+              datasetsFile = pkgs.writeText "zfs-datasets.json" (builtins.toJSON (mapAttrs (_: ds: removeAttrs ds ["backup"]) cfg.datasets));
             in "${zfsManageScript}/bin/zfs-manage --file ${datasetsFile}";
           };
         };

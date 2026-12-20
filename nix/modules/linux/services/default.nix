@@ -2,6 +2,7 @@
   imports = [
     ./airvpn
     ./archivr
+    ./backup
     ./bandcamp-import
     ./cachix
     ./desktop
