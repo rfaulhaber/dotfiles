@@ -102,6 +102,8 @@
             # GitHub PAT for the hosted GitHub MCP server, shared by every
             # agent opted into it in modules.programs.mcp
             "github_mcp"
+            # Vikunja API token (with mcp:access) for its built-in MCP server
+            "vikunja_mcp"
             # eBay developer keyset the local eBay MCP server mints its
             # application tokens from
             "ebay-mcp/client-id"
@@ -124,6 +126,7 @@
           opencode = true;
         };
         ebay.agents.claude = true;
+        vikunja.agents.claude = true;
       };
       project-notes.enable = true;
       steam.enable = true;

@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.programs.mcp;
 
   # Every agent module listed here must expose `enable`; it decides whether a
@@ -290,6 +291,16 @@ in {
           url = "https://api.githubcopilot.com/mcp";
           secretHeaders.Authorization = {
             secret = "github_mcp";
+            prefix = "Bearer ";
+          };
+        };
+        # Vikunja's built-in server (2.9.0+). It refuses session JWTs, so
+        # the secret must be an API token with the `mcp:access` scope, made
+        # under Settings → MCP; the tools listed follow the token's scopes.
+        vikunja = {
+          url = "https://tasks.3679.space/api/v2/mcp";
+          secretHeaders.Authorization = {
+            secret = "vikunja_mcp";
             prefix = "Bearer ";
           };
         };
