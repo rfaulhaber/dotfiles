@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci;
   hostname = config.networking.hostName;
 
@@ -491,9 +492,14 @@ in {
 
     # Plain-filesystem fallback: when ZFS isn't managing these paths, ensure
     # they exist as directories so podman bind-mounts don't fail with
-    # `statfs ... no such file or directory` on first start.
+    # `statfs ... no such file or directory` on first start. Mode, user and
+    # group stay `-`: tmpfiles applies explicit values to a directory that
+    # already exists on every activation, which would undo the ownership a
+    # non-root container's own ExecStartPre gives its state directory and
+    # leave it unable to write until the unit next restarts. A missing
+    # directory is still created root-owned 0755.
     systemd.tmpfiles.rules = mkIf (!zfsCfg.enable) (
-      mapAttrsToList (path: _: "d ${path} 0755 root root - -") cfg._managedPaths
+      mapAttrsToList (path: _: "d ${path} - - - -") cfg._managedPaths
     );
 
     assertions =
