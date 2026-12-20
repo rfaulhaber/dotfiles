@@ -18,6 +18,7 @@ creation_rules:
     - age:
       - *hyperion_id_pq
       - *hyperion_host_pq
+      - *1p_id_pq
   - path_regex: .*/atlas/secrets.yaml$
     key_groups:
       - age:
