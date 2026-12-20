@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.sftpgo;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -70,8 +71,8 @@ in {
 
     trustedProxies = mkOption {
       description = ''
-        Peers allowed to assert X-Forwarded-For toward the WebDAV
-        binding. Keep it to the podman networks where newt delivers
+        Peers allowed to assert X-Forwarded-For toward the web UI and
+        WebDAV bindings. Keep it to the podman networks where newt delivers
         tunneled traffic.
       '';
       type = types.listOf types.str;
@@ -325,7 +326,11 @@ in {
           "SFTPGO_WEBDAVD__BINDINGS__0__ADDRESS" = "0.0.0.0";
           # proxy_mode stays 0 (that's the binary HAProxy PROXY protocol,
           # not HTTP header trust); header trust is governed solely by
-          # proxy_allowed + the client IP header.
+          # proxy_allowed + the client IP header. Both bindings need it:
+          # the defender also scores web logins, and without it every one
+          # arrives from the tunnel's address, so one ban locks out all.
+          "SFTPGO_HTTPD__BINDINGS__0__PROXY_ALLOWED" = concatStringsSep "," cfg.trustedProxies;
+          "SFTPGO_HTTPD__BINDINGS__0__CLIENT_IP_PROXY_HEADER" = "X-Forwarded-For";
           "SFTPGO_WEBDAVD__BINDINGS__0__PROXY_ALLOWED" = concatStringsSep "," cfg.trustedProxies;
           "SFTPGO_WEBDAVD__BINDINGS__0__CLIENT_IP_PROXY_HEADER" = "X-Forwarded-For";
           "SFTPGO_SFTPD__BINDINGS__0__PORT" = toString cfg.sftpPort;

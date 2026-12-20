@@ -303,7 +303,6 @@
           domain = "git.3679.space";
           rootUrl = "https://git.3679.space";
           sshDomain = "git.3679.space";
-          postgres.port = 8256;
           # Logins go through PocketID, so the reverse-proxy auth header
           # stays off (module default) and this only governs which peers
           # may set X-Forwarded-For: newt, from the podman nets, and
