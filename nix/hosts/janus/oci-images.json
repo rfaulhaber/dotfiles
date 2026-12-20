@@ -11,7 +11,7 @@
       },
       "traefik": {
         "version": "v3.8",
-        "digest": "sha256:1701c98c915dcfb1e7b38d2aac9b0ac9e0383c7f6fbc5a41bea5a8b5bef183ec"
+        "digest": "sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09"
       }
     }
   },
@@ -41,14 +41,14 @@
   },
   "pocket-id": {
     "image": {
-      "version": "v3.2.0",
-      "digest": "sha256:991ce5abd0f42214ae9f1d988860bcf86e3bdfec0abd9c6236fcba8e3719cba1"
+      "version": "v3.3.0",
+      "digest": "sha256:61e663242502fd0db1207219b3837ac08e6cfa3b82c5391b22852a5fd758aa75"
     }
   },
   "podman-exporter": {
     "image": {
-      "version": "v2.0.0",
-      "digest": "sha256:ddaa9003e86f435f2d958ab68041959e4d2bb290a350a2649a123c449db032db"
+      "version": "v2.1.0",
+      "digest": "sha256:37a5b9abd9cbc125cea26eac6b736f9d08a13ba39632fa5e711c847872c483d5"
     }
   },
   "crowdsec": {

@@ -38,7 +38,7 @@
   "gluetun": {
     "image": {
       "version": "latest",
-      "digest": "sha256:31f4c646cc951549cb4ec7cdf30fbf4089587b580634f623f34fe5233a9645a3"
+      "digest": "sha256:d69507d3b378563ef33ac2c200241179f3d8566fc23548af3c41f60c4fc034a1"
     }
   },
   "grafana": {
@@ -86,7 +86,7 @@
   "lidarr": {
     "image": {
       "version": "nightly",
-      "digest": "sha256:b17eb947b386124f9cf3427ccbd1be17a2687ca7c00b176fa551eff4f100171d"
+      "digest": "sha256:2cd98109c02150876f4e422da897b47d119bcc4eb1969b433beebcacd52db1db"
     }
   },
   "linkding": {
@@ -151,8 +151,8 @@
   },
   "podman-exporter": {
     "image": {
-      "version": "v2.0.0",
-      "digest": "sha256:ddaa9003e86f435f2d958ab68041959e4d2bb290a350a2649a123c449db032db"
+      "version": "v2.1.0",
+      "digest": "sha256:37a5b9abd9cbc125cea26eac6b736f9d08a13ba39632fa5e711c847872c483d5"
     }
   },
   "prometheus": {
