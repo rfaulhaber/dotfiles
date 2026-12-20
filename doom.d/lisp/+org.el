@@ -28,6 +28,16 @@
          "blog.org"
          "todo")))
 
+;; Each repository's synced notes directory (see bin/project-notes.nu). Listed
+;; as directories so org picks up new notes files whenever the agenda is built.
+;; Dot-directories are skipped: Syncthing's .stversions holds stale copies.
+(let ((root (expand-file-name (or (getenv "PROJECT_NOTES_ROOT") "~/.project-notes"))))
+  (when (file-directory-p root)
+    (setq org-agenda-files
+          (append org-agenda-files
+                  (seq-filter #'file-directory-p
+                              (directory-files root t "\\`[^.]"))))))
+
 ;; org-roam
 (setq org-roam-directory "~/org/roam")
 
