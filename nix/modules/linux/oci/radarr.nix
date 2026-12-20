@@ -3,7 +3,8 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.radarr;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -108,6 +109,8 @@ in {
       };
       inherit (cfg) baseDir;
       inherit (cfg) configProperties;
+      # Posters and fanart, re-fetched from the metadata providers.
+      backupExclude = ["MediaCover"];
       mediaMounts = mapAttrsToList (mountPoint: hostPath: "${hostPath}:/${mountPoint}:rw") cfg.mediaDirs;
       inherit (cfg) useGluetun gluetunContainer networks user timezone dependsOn;
       ports = portMappings;

@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.grafana;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -291,7 +292,11 @@ in {
               cfg.datasourceUidSubstitutions)
           ));
   in {
-    modules.linux.oci._managedPaths.${cfg.baseDir}.properties = cfg.configProperties;
+    modules.linux.oci._managedPaths.${cfg.baseDir} = {
+      properties = cfg.configProperties;
+      # Dashboards and datasources are provisioned from this module.
+      backup = false;
+    };
 
     modules.linux.oci.networks = listToAttrs (
       map (n: nameValuePair n {enable = true;}) cfg.networks
