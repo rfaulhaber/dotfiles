@@ -437,11 +437,9 @@ in {
 
     sops.templates."recyclarr-secrets-yml" = {
       content = secretsYamlContent;
-      # World-readable through the bind mount: container runs as a
-      # non-root UID and would otherwise hit EACCES on /config/secrets.yml.
-      # The file still lives under /run/secrets-rendered/ which is itself
-      # access-controlled.
-      mode = "0444";
+      # Owned by the container's --user so it can read the API keys
+      # through the bind mount without making them world-readable.
+      inherit (cfg.user) uid gid;
     };
 
     virtualisation.oci-containers.containers.recyclarr = {

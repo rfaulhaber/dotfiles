@@ -3,12 +3,14 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.vikunja;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
 
   oidcEnabled = cfg.auth.openid.enable && cfg.auth.openid.providers != {};
+  userIds = splitString ":" cfg.user;
 
   providerOpts = {name, ...}: {
     options = {
@@ -102,9 +104,10 @@ in {
       description = ''
         --user spec to run the container as. Vikunja's image expects to
         write to its bind-mounted volumes; the upstream compose runs as
-        "0:0" to avoid permission friction with the SQLite DB.
+        "0:0" to avoid permission friction with the SQLite DB. Numeric,
+        since the rendered config file is owned by this uid:gid.
       '';
-      type = types.str;
+      type = types.strMatching "[0-9]+:[0-9]+";
       default = "0:0";
     };
 
@@ -196,10 +199,10 @@ in {
       // optionalAttrs oidcEnabled {
         "vikunja-config-yml" = {
           content = builtins.toJSON configYamlAttrs;
-          # World-readable through the bind mount; vikunja runs as 0:0
-          # by default but the file still ends up on /run/secrets-rendered
-          # which restricts access at the directory level.
-          mode = "0444";
+          # Holds the OIDC client secrets; owned by the container's user
+          # so it stays readable through the bind mount.
+          uid = toInt (head userIds);
+          gid = toInt (last userIds);
         };
       };
 

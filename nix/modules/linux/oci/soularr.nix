@@ -3,7 +3,8 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.soularr;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -12,11 +13,12 @@ with lib; let
   # verbatim — soularr's configparser doesn't do any quoting, so callers
   # supply already-stringified scalar values.
   renderSection = name: kvs: let
-    pairs = mapAttrsToList (k: v:
-      if v == null
-      then null
-      else "${k} = ${v}")
-    kvs;
+    pairs =
+      mapAttrsToList (k: v:
+        if v == null
+        then null
+        else "${k} = ${v}")
+      kvs;
     nonNull = filter (l: l != null) pairs;
   in "[${name}]\n${concatStringsSep "\n" nonNull}\n";
 
@@ -398,9 +400,9 @@ in {
 
     sops.templates."soularr-config-ini" = {
       content = configIniContent;
-      # World-readable through the bind mount: container runs as
-      # cfg.user.uid (default 1000) and would otherwise hit EACCES.
-      mode = "0444";
+      # Owned by the container's --user so it can read the API keys
+      # through the bind mount without making them world-readable.
+      inherit (cfg.user) uid gid;
     };
 
     virtualisation.oci-containers.containers.soularr = {

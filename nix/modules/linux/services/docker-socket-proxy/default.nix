@@ -48,6 +48,10 @@ let
       # API is root on this host, and making that unreachable is the reason
       # this proxy exists. There is deliberately no option to open it up.
       http-request deny unless METH_GET
+      # Section matching would otherwise admit these under "containers":
+      # archive and export return a container's files, logs its output, and
+      # attach (including the GET websocket form) reaches its stdin.
+      http-request deny if { path,url_dec -m reg -i ^(/v[\d.]+)?/containers/[^/]+/(archive|export|attach|logs) }
       # Handshake endpoints every Docker client needs before its first real
       # call; neither exposes container state.
       http-request allow if ${sectionAcl "_ping"}
@@ -98,10 +102,11 @@ in {
         First path components of the Docker API to allow through, matched
         with or without the /vX.Y version prefix (e.g. "containers" admits
         both /containers/json and /v1.51/containers/{id}/json). _ping and
-        version are always allowed. Note "containers" includes per-container
-        inspect, whose Config.Env carries the container's environment —
-        secrets included — so consumers of this proxy read every container's
-        credentials: keep the socket's exposure narrow.
+        version are always allowed. Per-container archive, export, logs and
+        attach are always denied. Note "containers" still includes
+        per-container inspect, whose Config.Env carries the container's
+        environment — secrets included — so consumers of this proxy read
+        every container's credentials: keep the socket's exposure narrow.
       '';
       type = types.listOf types.str;
       default = [];
