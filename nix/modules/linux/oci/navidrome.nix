@@ -3,7 +3,8 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.navidrome;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -81,7 +82,11 @@ in {
   };
 
   config = mkIf cfg.enable {
-    modules.linux.oci._managedPaths.${cfg.baseDir}.properties = cfg.configProperties;
+    modules.linux.oci._managedPaths.${cfg.baseDir} = {
+      properties = cfg.configProperties;
+      # Transcodes and resized images.
+      backupExclude = ["cache"];
+    };
 
     modules.linux.oci.networks = listToAttrs (
       map (n: nameValuePair n {enable = true;}) cfg.networks

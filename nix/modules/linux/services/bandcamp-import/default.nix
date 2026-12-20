@@ -119,7 +119,11 @@ in {
     ];
 
     modules.services.zfs.datasets = optionalAttrs (cfg.zfsDataset != null) {
-      ${cfg.zfsDataset}.properties.mountpoint = cfg.watchDir;
+      ${cfg.zfsDataset} = {
+        properties.mountpoint = cfg.watchDir;
+        # A drop folder; every purchase stays downloadable from Bandcamp.
+        backup = false;
+      };
     };
 
     # tmpfiles owns directory setup: `d` re-applies ownership at boot and on

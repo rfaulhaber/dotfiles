@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.paperless;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -358,8 +359,21 @@ in {
       # Encryption properties go first so user-supplied *Properties win on conflict.
       ${dataDir}.properties = dataEncryptionProps // cfg.dataProperties;
       ${mediaDir}.properties = mediaEncryptionProps // cfg.mediaProperties;
-      ${dbDir}.properties = dbEncryptionProps // cfg.dbProperties;
-      ${redisDir}.properties = cfg.redisProperties;
+      ${dbDir} = {
+        properties = dbEncryptionProps // cfg.dbProperties;
+        # Dumped instead; see modules.services.backup.postgres below.
+        backup = false;
+      };
+      # The Celery broker's queue: transient.
+      ${redisDir} = {
+        properties = cfg.redisProperties;
+        backup = false;
+      };
+    };
+
+    modules.services.backup.postgres.paperless = {
+      container = "paperless_db";
+      inherit (cfg.postgres) user database;
     };
 
     # Each encrypted dataset gets its own unlock unit. `consumers` makes the

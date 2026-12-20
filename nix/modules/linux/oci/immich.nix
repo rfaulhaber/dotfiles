@@ -3,7 +3,8 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.immich;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -175,7 +176,16 @@ in {
       "${cfg.baseDir}".properties.mountpoint = "none";
       # Encryption properties go first so user-supplied filesProperties wins on conflict.
       ${filesDir}.properties = encryptionProperties // cfg.filesProperties;
-      ${dbDir}.properties = cfg.dbProperties;
+      ${dbDir} = {
+        properties = cfg.dbProperties;
+        # Dumped instead; see modules.services.backup.postgres below.
+        backup = false;
+      };
+    };
+
+    modules.services.backup.postgres.immich = {
+      container = "immich_postgres";
+      inherit (cfg.postgres) user database;
     };
 
     # Wire the unlock unit when encryption is enabled. The unit's `before`

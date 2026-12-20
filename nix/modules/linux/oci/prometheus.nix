@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.prometheus;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -180,7 +181,11 @@ in {
         alerting.alertmanagers = [{static_configs = [{targets = cfg.alertmanagers;}];}];
       };
   in {
-    modules.linux.oci._managedPaths.${cfg.baseDir}.properties = cfg.configProperties;
+    modules.linux.oci._managedPaths.${cfg.baseDir} = {
+      properties = cfg.configProperties;
+      # Telemetry: losing its history on a restore is acceptable.
+      backup = false;
+    };
 
     modules.linux.oci.networks = listToAttrs (
       map (n: nameValuePair n {enable = true;}) cfg.networks

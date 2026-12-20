@@ -3,7 +3,8 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.sure;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -342,8 +343,21 @@ in {
       "${cfg.baseDir}".properties.mountpoint = "none";
       # Encryption properties go first so user-supplied *Properties win on conflict.
       ${storageDir}.properties = storageEncryptionProperties // cfg.storageProperties;
-      ${dbDir}.properties = dbEncryptionProperties // cfg.dbProperties;
-      ${redisDir}.properties = cfg.redisProperties;
+      ${dbDir} = {
+        properties = dbEncryptionProperties // cfg.dbProperties;
+        # Dumped instead; see modules.services.backup.postgres below.
+        backup = false;
+      };
+      # Sidekiq's job queue and the Rails cache: transient.
+      ${redisDir} = {
+        properties = cfg.redisProperties;
+        backup = false;
+      };
+    };
+
+    modules.services.backup.postgres.sure = {
+      container = "sure_db";
+      inherit (cfg.postgres) user database;
     };
 
     # Wire dedicated unlock units. The `consumers` relationship makes the

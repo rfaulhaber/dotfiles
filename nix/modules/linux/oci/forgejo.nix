@@ -3,7 +3,8 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.forgejo;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -183,7 +184,16 @@ in {
       # Parent dataset has no mountpoint — only its children are mounted.
       "${cfg.baseDir}".properties.mountpoint = "none";
       "${cfg.baseDir}/data".properties = cfg.dataProperties;
-      "${cfg.baseDir}/db".properties = cfg.dbProperties;
+      "${cfg.baseDir}/db" = {
+        properties = cfg.dbProperties;
+        # Dumped instead; see modules.services.backup.postgres below.
+        backup = false;
+      };
+    };
+
+    modules.services.backup.postgres.forgejo = {
+      container = "forgejo_db";
+      inherit (cfg.postgres) user database;
     };
 
     modules.linux.oci.networks.${networkName}.enable = true;

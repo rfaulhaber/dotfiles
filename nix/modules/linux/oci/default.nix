@@ -109,12 +109,27 @@ let
   zfsCfg = cfg.zfs;
   managedDatasets =
     mapAttrs' (
-      path: pathCfg:
+      path: pathCfg: let
+        properties = {mountpoint = path;} // zfsCfg.properties // pathCfg.properties;
+      in
         nameValuePair (removePrefix "/" path) {
-          properties = {mountpoint = path;} // zfsCfg.properties // pathCfg.properties;
+          inherit properties;
+          # A parent with no mountpoint only holds its children; there is
+          # nothing in it to stage.
+          backup = pathCfg.backup && properties.mountpoint != "none";
         }
     )
     cfg._managedPaths;
+  # Where the backup job reads a managed path: the staged snapshot of its
+  # dataset on ZFS hosts, the live directory elsewhere.
+  backupSource = path:
+    if zfsCfg.enable
+    then "${config.modules.services.backup.stageRoot}${path}"
+    else path;
+  backupExcludes = concatLists (mapAttrsToList (
+      path: pathCfg: map (pattern: "${backupSource path}/${pattern}") pathCfg.backupExclude
+    )
+    cfg._managedPaths);
   managedPathAssertions =
     mapAttrsToList (path: _: {
       assertion = hasPrefix "/${zfsCfg.pool}/" path;
@@ -264,10 +279,27 @@ in {
 
     _managedPaths = mkOption {
       type = types.attrsOf (types.submodule {
-        options.properties = mkOption {
-          type = types.attrsOf types.str;
-          default = {};
-          description = "Per-path ZFS properties (overrides global zfs.properties).";
+        options = {
+          properties = mkOption {
+            type = types.attrsOf types.str;
+            default = {};
+            description = "Per-path ZFS properties (overrides global zfs.properties).";
+          };
+          backup = mkOption {
+            type = types.bool;
+            default = true;
+            description = ''
+              Include this path in the offsite backup. Off for state kept
+              another way (a database dumped by modules.services.backup.postgres)
+              or not worth keeping (caches, telemetry).
+            '';
+          };
+          backupExclude = mkOption {
+            type = types.listOf types.str;
+            default = [];
+            example = ["MediaCover"];
+            description = "restic patterns, relative to this path, left out of the offsite backup.";
+          };
         };
       });
       internal = true;
@@ -419,6 +451,7 @@ in {
         baseDir,
         containerConfigPath ? "/config",
         configProperties ? {},
+        backupExclude ? [],
         mediaMounts ? [],
         useGluetun ? false,
         gluetunContainer ? "gluetun",
@@ -476,7 +509,10 @@ in {
         };
 
         managedPaths = {
-          ${baseDir} = {properties = configProperties;};
+          ${baseDir} = {
+            properties = configProperties;
+            inherit backupExclude;
+          };
         };
 
         gluetunPorts = optionals useGluetun gluetunPorts;
@@ -489,6 +525,7 @@ in {
     };
     # Generate ZFS datasets from collected service paths
     modules.services.zfs.datasets = mkIf (zfsCfg.enable && cfg._managedPaths != {}) managedDatasets;
+    modules.services.backup.exclude = backupExcludes;
 
     # Plain-filesystem fallback: when ZFS isn't managing these paths, ensure
     # they exist as directories so podman bind-mounts don't fail with

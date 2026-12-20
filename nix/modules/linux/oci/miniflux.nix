@@ -3,7 +3,8 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.miniflux;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -99,7 +100,16 @@ in {
   };
 
   config = mkIf cfg.enable {
-    modules.linux.oci._managedPaths.${cfg.baseDir}.properties.recordsize = "8K";
+    modules.linux.oci._managedPaths.${cfg.baseDir} = {
+      properties.recordsize = "8K";
+      # The whole directory is the database cluster, which is dumped instead.
+      backup = false;
+    };
+
+    modules.services.backup.postgres.miniflux = {
+      container = "miniflux_db";
+      inherit (cfg.postgres) user database;
+    };
 
     # Create dedicated network for miniflux + its database
     modules.linux.oci.networks.${networkName}.enable = true;

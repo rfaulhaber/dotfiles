@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.slskd;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -426,7 +427,11 @@ in {
     ];
 
     modules.linux.oci = {
-      _managedPaths.${cfg.baseDir}.properties = cfg.configProperties;
+      # Downloads in progress and config generated from this module.
+      _managedPaths.${cfg.baseDir} = {
+        properties = cfg.configProperties;
+        backup = false;
+      };
       _gluetunPorts = mkIf cfg.useGluetun portMappings;
       _gluetunVpnInputPortSecrets = optional (cfg.useGluetun && cfg.listenPortSecret != null) cfg.listenPortSecret;
 
