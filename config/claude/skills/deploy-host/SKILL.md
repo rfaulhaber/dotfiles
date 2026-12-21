@@ -38,8 +38,8 @@ nu bin/build-fan-out.nu
 
 ## Phase 2 — Know which hazard applies to this host
 
-`flake.nix` sets `autoRollback = true` and `magicRollback = true` for every node, with no
-`confirmTimeout`, so the default **30-second** confirmation window applies everywhere.
+`flake.nix` sets `autoRollback = true`, `magicRollback = true` and `confirmTimeout = 120` for every
+node, so each deploy has a **120-second** confirmation window instead of deploy-rs's default 30.
 
 | host | system | notes |
 |---|---|---|
@@ -48,18 +48,18 @@ nu bin/build-fan-out.nu
 | pallas | aarch64 | **Pi-hole.** `fastConnection = true`. See the DNS trap below |
 | hecate | aarch64 | **Pi-hole**, keepalived peer with pallas. `fastConnection = true`. Same trap |
 | janus | x86_64 | Cloud VPS, disko-managed. Netbird management plane — a netavark cross-network isolation change already broke this once |
-| prometheus | aarch64 | `fastConnection = true`. Uses stock nixpkgs-unstable via `mkHost`, not the pinned channel — it can break independently of every other host, and it is absent from the host table in CLAUDE.md |
+| prometheus | aarch64 | `fastConnection = true`. Uses stock nixpkgs-unstable via `mkHost`, not the pinned channel — it can break independently of every other host |
 
 ### The Pi-hole DNS trap (pallas, hecate)
 
 Restarting the Pi-hole container drops LAN DNS. `magicRollback` needs to reach the host to confirm
-activation within 30 seconds. If confirmation resolves the hostname through the very Pi-hole that
+activation within the 120-second window. If confirmation resolves the hostname through the very Pi-hole that
 is mid-restart, it fails, and deploy-rs rolls back a **perfectly good activation**.
 
-Deploy by IP so confirmation never needs DNS, and widen the window:
+Deploy by IP so confirmation never needs DNS:
 
 ```nu
-nix run '.#deploy-rs' -- --hostname <ip> --confirm-timeout 120 '.#pallas'
+nix run '.#deploy-rs' -- --hostname <ip> '.#pallas'
 ```
 
 ### The rollback-versus-external-state hazard

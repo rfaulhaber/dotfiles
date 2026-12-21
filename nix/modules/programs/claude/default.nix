@@ -149,6 +149,10 @@ in {
         if (.rate_limits | type) == "object" and (.rate_limits.five_hour | type) == "object"
         then .rate_limits.five_hour.used_percentage
         else null end;
+      def week_pct:
+        if (.rate_limits | type) == "object" and (.rate_limits.seven_day | type) == "object"
+        then .rate_limits.seven_day.used_percentage
+        else null end;
 
       [ "[" + ((model_name | sstr) // "?") + "]"
       , (work_dir | sstr | tilde)
@@ -157,6 +161,7 @@ in {
       , (cost_usd | select(type == "number" and . > 0) | "$" + (. * 100 | round / 100 | tostring))
       , (context_pct | select(type == "number") | "ctx " + (round | tostring) + "%")
       , (session_pct | select(type == "number") | "5h " + (round | tostring) + "%")
+      , (week_pct | select(type == "number") | "7d " + (round | tostring) + "%")
       , (select(.exceeds_200k_tokens == true) | "⚠ 200k+")
       ]
       | map(select(. != null and . != ""))

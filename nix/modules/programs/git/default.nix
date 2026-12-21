@@ -33,7 +33,7 @@ in {
     home.programs = {
       git = {
         enable = true;
-        package = mkIf cfg.useFull pkgs.gitAndTools.gitFull;
+        package = mkIf cfg.useFull pkgs.gitFull;
         settings = {
           user = {
             name = config.userInfo.fullName;

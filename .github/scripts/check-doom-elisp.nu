@@ -32,9 +32,14 @@ def reader-pass [files: list<string>] {
     (with-temp-buffer
       (insert-file-contents f)
       (goto-char (point-min))
+      (set-syntax-table emacs-lisp-mode-syntax-table)
       (condition-case err
-          (while t (read (current-buffer)))
-        (end-of-file (message "read OK   %s" f))
+          (progn
+            ;; `read` signals end-of-file both after the last form and inside
+            ;; an unterminated one, so find the end of the file before reading.
+            (while (progn (forward-comment (buffer-size)) (not (eobp)))
+              (read (current-buffer)))
+            (message "read OK   %s" f))
         (error (setq failed t)
                (message "read FAIL %s: %S" f err)))))
   (kill-emacs (if failed 1 0)))'

@@ -1,4 +1,4 @@
-# Daily nixpkgs bump, gated on a full fan-out build. The build matrix is the
+# Daily bump of every flake input, gated on a full fan-out build. The build matrix is the
 # actual quality gate: a bump that breaks a host shows up as a red row in the
 # PR body instead of on the next deploy. Closures land in the runner hosts'
 # stores on the way through, so merging the PR leaves the fleet warm.
@@ -25,7 +25,7 @@ permissions:
   pull-requests: write
 
 jobs:
-  # Stage 1: check staleness, bump nixpkgs, push an update branch. The matrix
+  # Stage 1: check staleness, bump the inputs, push an update branch. The matrix
   # builds check that branch out so every leg sees the same flake.lock, and
   # the input diff reaches the finalize job as an artifact.
   prepare:
@@ -54,7 +54,7 @@ jobs:
         id: hosts
         run: nu .github/scripts/read-host-matrix.nu
 
-      - name: Update nixpkgs and push update branch
+      - name: Update inputs and push update branch
         id: update
         if: steps.check-stale.outputs.stale == 'true'
         run: nu .github/scripts/update-inputs.nu

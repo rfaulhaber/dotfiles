@@ -5,7 +5,8 @@
   isLinux,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.programs._1password;
 in {
   options.modules.programs._1password = {
@@ -51,7 +52,7 @@ in {
     modules = lib.optionalAttrs isLinux {
       desktop.autostart.entries = lib.optionals cfg.autostart [
         # in 8.12.36, this changed from 1password.desktop to a java-like fqp name
-        "${pkgs._1password-gui}/share/applications/com.onepassword.OnePassword.desktop"
+        "${config.programs._1password-gui.package}/share/applications/com.onepassword.OnePassword.desktop"
       ];
     };
   };

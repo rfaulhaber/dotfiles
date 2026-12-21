@@ -941,8 +941,9 @@ def place-result [status: string, reason: string, staged: string, target: string
 #   album found      Lidarr imports the staged files onto that album
 #   artist found     files go under the artist's Lidarr path, then it is refreshed
 #   nothing found    files go to <music_root>/<artist>/<album>
-# Any failure along the way drops to the legacy target with status "error", so a
-# Lidarr fault never costs a release its place in the library.
+# A failed import still places the files under the artist's Lidarr path. Any
+# other Lidarr fault places them as if nothing was found, with status "error",
+# so it never costs a release its place in the library.
 #
 # `placed` is false when the files are not in the library (the caller must not
 # archive the original); `settled` is false when Lidarr may still be moving the

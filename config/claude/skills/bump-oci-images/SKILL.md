@@ -110,8 +110,8 @@ A digest change means the container gets recreated on the next deploy, which dra
 consequence of that service restarting.
 
 - **Pi-hole hosts (pallas, hecate) are the dangerous case.** Recreating Pi-hole drops LAN DNS
-  inside deploy-rs's 30-second confirmation window, and a good activation gets rolled back. Deploy
-  by IP with `--confirm-timeout 120`. See the `deploy-host` skill — do not deploy a Pi-hole digest
+  inside the 120-second confirmation window, and a good activation can get rolled back. Deploy
+  by IP so confirmation needs no DNS. See the `deploy-host` skill — do not deploy a Pi-hole digest
   bump without reading it.
 - **Registry pulls need working DNS on the target host.** This is what made the Pi-hole bump
   deadlock: stopping the container left the host with no resolver, so the pull died with

@@ -35,18 +35,11 @@ The `deploy-rs` app and the dev shell's `deploy` pass `--skip-checks` themselves
 ### Development Environment
 
 ```bash
-# Enter dev shell (includes nil LSP, deploy-rs, sops-nix, dix, sops, rage)
+# Enter dev shell (nil LSP, deploy-rs, sops-nix, codegraph, dix, sops, rage, skopeo, pre-commit)
 nix develop
 
 # Format Nix files
 nix fmt
-```
-
-### Creating New Projects
-
-```bash
-nix flake init -t .#rust        # Rust project template
-nix flake init -t .#emacs-lisp  # Emacs Lisp template
 ```
 
 ### Building Installer Images
@@ -77,7 +70,8 @@ modules = {
 
 Module locations:
 - `nix/modules/programs/` - User programs (emacs, git, nushell, sops, etc.)
-- `nix/modules/linux/services/` - System services (zfs, ssh, nix-cache, netbird, keepalived, nfs, sudo-rs, etc.)
+- `nix/modules/linux/services/` - System services (zfs, nix-cache, netbird, keepalived, nfs, sudo-rs, etc.)
+- `nix/modules/ssh/` - SSH client, server, and pinned fleet keys
 - `nix/modules/linux/services/desktop/` - Window managers and compositors
 - `nix/modules/linux/services/hardware/` - Hardware-specific modules (nvidia, intel-gpu, bluetooth, zsa)
 - `nix/modules/linux/oci/` - Podman-backed OCI container services
@@ -127,7 +121,7 @@ modules.themes.active = "tokyo-night-dark";
 ### Configuration Files
 
 Application configs live in `/config/` and are symlinked to `~/.config/`. Notable:
-- `/generated/` - Rendered ghostty/nushell configs for hosts NOT managed by Nix (external consumers copy them; nothing in-repo reads them — see its README). Refresh with `nix build .#generated-configs`.
+- `/generated/` - Rendered ghostty/nushell/zellij configs for hosts NOT managed by Nix (external consumers copy them; nothing in-repo reads them — see its README). Refresh with `nix build .#generated-configs`.
 - `/doom.d/` - Doom Emacs configuration
 - `/config/nushell/` - Nushell with host-specific configs in `hosts/`
 - Niri (the active Wayland compositor) is configured inline in `nix/modules/linux/services/desktop/environment/niri/`, not under `/config/`
@@ -138,7 +132,7 @@ Nushell scripts in `/bin/` for system tasks:
 - `zfs-manage.nu` - ZFS pool/dataset management
 - `extract-embedded-subs.nu` - Extract embedded subtitle tracks to sidecar files to avoid Jellyfin's full-container NFS demux
 - `random-wallpaper.nu` - Wallpaper rotation from a local pool of images; `seed <user>` downloads an Unsplash user's likes into it by hand (the API guidelines bar automated wallpaper fetching)
-- `exec-emacs-project.nu` - Run a command in the context of a projectile project
+- `exec-emacs-project.nu` - Pick a directory under `~/Projects` via `noctalia dmenu` and start Emacs in it
 - `open-zellij-workspace.nu` - Pick a project via `noctalia dmenu` and open it in a zellij session
 - `open-ssh-session.nu` - Pick a login host from `~/.ssh/config` via `noctalia dmenu` and open (or re-attach) an `ssh-<host>` zellij session running `ssh <host>`
 - `launch-executable.nu` - Pick an executable from PATH via `noctalia dmenu` and run it
@@ -153,7 +147,7 @@ Nushell scripts in `/bin/` for system tasks:
 
 ### CI / Automation
 
-- `.github/workflows/` - GitHub Actions CI. `build-and-cache.yml` builds every host's toplevel on the self-hosted runners (vulcan for x86_64, prometheus for aarch64) after each push to main; closures land in the runner hosts' stores, which harmonia serves as binary caches. `eval.yml` evaluates every host's toplevel on GitHub-hosted runners for PRs (fork-safe, no LAN access). `flake-update.yml` bumps nixpkgs nightly, fans the bump out across the 7-host build matrix, and opens a PR with a per-host result table, closing any older bump PRs still open. `oci-update.yml` refreshes every pinned container digest weekly and opens a PR.
+- `.github/workflows/` - GitHub Actions CI. `build-and-cache.yml` builds every host's toplevel on the self-hosted runners (vulcan for x86_64, prometheus for aarch64) after each push to main; closures land in the runner hosts' stores, which harmonia serves as binary caches. `eval.yml` evaluates every host's toplevel on GitHub-hosted runners for PRs (fork-safe, no LAN access). `flake-update.yml` updates every flake input nightly (skipped when nixpkgs hasn't moved), fans the bump out across the 7-host build matrix, and opens a PR with a per-host result table, closing any older bump PRs still open. `oci-update.yml` refreshes every pinned container digest weekly and opens a PR. `doom-lint.yml` reads and byte-compiles the `doom.d` elisp on PRs and pushes that touch it.
 - `.github/hosts.json` - Single source of truth for which hosts CI covers and which runner label builds them.
 - eos is not in `hosts.json`: no fleet host can build aarch64-darwin. `build-and-cache.yml` builds it on a GitHub-hosted macOS runner instead, and only when vulcan's eos cache lacks that exact system: a hosted Mac evaluates its out path (doom's import-from-derivation keeps Linux from evaluating eos at all) and a job on vulcan checks for the matching narinfo. The build exports the closure paths no public cache serves as a binary cache signed with the `eos-cache-1` key (`EOS_CACHE_SIGNING_KEY` secret), and a follow-up job on vulcan merges them into `/var/lib/eos-cache`. vulcan serves that statically on :4966 (`nix/hosts/vulcan/eos-cache.nix`), and eos substitutes from it over netbird. It is outside vulcan's nix store on purpose: only eos trusts that key.
 - `.github/scripts/` - Nushell helpers invoked from the workflows.
@@ -161,7 +155,6 @@ Nushell scripts in `/bin/` for system tasks:
 - The runners are `allowed-users` but deliberately **not** `trusted-users` on the host nix daemon. Two consequences bind every workflow: a job-supplied `NIX_CONFIG` with `extra-substituters`/`extra-trusted-public-keys` is silently ignored (substituters come from the host's own `nix.settings`), and `nix copy --no-check-sigs` cannot work. Build straight into the host store instead.
 - Their PATH carries only `nix`, `nu`, `git`, `bash` and core utilities — reach anything else (`skopeo`, `jq`, `gh`, `curl`) via `nix shell nixpkgs#<pkg> --command ...`.
 - Any `run:` step containing a pipe needs an explicit `shell: bash`. Without it steps execute under `sh -e`, which has no `pipefail`, so a failing command upstream of a pipe reports success.
-- `.forgejo/workflows/` + `.forgejo/scripts/` - Superseded Forgejo Actions from the Codeberg era, kept until the ported GitHub workflows have each run green once. Nothing executes them today: the runners that claimed them were removed, and the `git.home.lan` mirror has Actions disabled.
 
 ### OCI Container Services
 
@@ -180,7 +173,7 @@ modules.linux.oci = {
 };
 ```
 
-Available services (`nix/modules/linux/oci/`): `caddy`, `immich`, `immich-ml`, `jellyfin`, `miniflux`, `newt`, `pihole`, `plex`.
+Each service is one file in `nix/modules/linux/oci/`, named after its `services.<name>` option; list that directory for the current set.
 
 **Secrets handling:** Service modules accept `*File` options for secrets (e.g., `webPasswordFile`, `tokenFile`, `secretsFile`). These should be sops-nix secret or template paths. Environment files must be in `KEY=value` format — use `sops.templates` to render them.
 
@@ -206,6 +199,6 @@ in {
 }
 ```
 
-**Desktop environment assertion:** When `modules.desktop.enable = true`, exactly one desktop environment must be enabled (niri, hyprland, sway, etc.).
+**Desktop environment assertion:** When `modules.desktop.enable = true`, a desktop environment must be selected. Niri is the only one in the repo.
 
-**Platform flags:** Use `isLinux`, `isDarwin`, `isWayland`, `isX11` for platform-specific logic within modules.
+**Platform flags:** Use the `isLinux` and `isDarwin` module arguments for platform-specific logic within modules. The display server is an option, not an argument: read `config.modules.desktop.environment.isWayland` or `.isX11`.
