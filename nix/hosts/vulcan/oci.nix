@@ -156,6 +156,8 @@
     owner = "ryan";
     group = "users";
     mode = "0755";
+    # For the Wine prefixes only; configuration.nix excludes the game installs.
+    backup = true;
   };
 
   # Ordering only — the bind-mount source must exist when podman-newt starts

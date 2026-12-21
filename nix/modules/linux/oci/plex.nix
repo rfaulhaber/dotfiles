@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.plex;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -73,7 +74,25 @@ in {
   };
 
   config = mkIf cfg.enable {
-    modules.linux.oci._managedPaths.${cfg.baseDir} = {};
+    modules.linux.oci._managedPaths.${cfg.baseDir}.backupExclude = let
+      pms = "config/Library/Application Support/Plex Media Server";
+    in
+      ["transcode"]
+      ++ map (p: "${pms}/${p}") [
+        # Artwork, preview thumbnails and chapter images, which library scans
+        # fetch or generate again.
+        "Metadata"
+        "Media"
+        "Cache"
+        "Logs"
+        "Crash Reports"
+        # Downloaded again by the server when it needs them.
+        "Codecs"
+        "Drivers"
+        # Plex's own dated database copies. The backup's daily history of the
+        # live database covers the same ground.
+        "Plug-in Support/Databases/*.db-20*"
+      ];
 
     # Ensure the default network exists if we're using it
     modules.linux.oci.networks = mkIf (elem "default" cfg.networks) {

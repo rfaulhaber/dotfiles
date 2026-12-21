@@ -76,10 +76,22 @@ in {
 
   config = mkIf cfg.enable {
     modules.linux.oci._managedPaths = {
-      ${cfg.baseDir} = {};
+      ${cfg.baseDir}.backupExclude = [
+        # The container sees the cache dataset mounted over this directory,
+        # so anything here on the host is unreachable leftovers.
+        "config/cache"
+        # Fetched again from the metadata providers by a library scan.
+        "config/data/metadata"
+        # Rebuilt from the media by a scheduled task and on playback.
+        "config/data/data/trickplay"
+        "config/data/data/attachments"
+      ];
       # Transcode segments and image caches churn by gigabytes and Jellyfin
       # regenerates them, so snapshots of them would only pin dead blocks.
-      "${cfg.baseDir}/cache".properties."com.sun:auto-snapshot" = "false";
+      "${cfg.baseDir}/cache" = {
+        properties."com.sun:auto-snapshot" = "false";
+        backup = false;
+      };
     };
 
     modules.linux.oci.networks = mkIf (elem "default" cfg.networks) {
