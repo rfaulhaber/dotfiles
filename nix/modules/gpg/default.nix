@@ -57,12 +57,14 @@ in {
       # pcscd (enabled by the yubikey module, and what ykman talks to) claims
       # the YubiKey's CCID interface whenever it is running. scdaemon's own
       # CCID driver then fails to open the device and does not fall back to
-      # PC/SC, so gpg reports "Card not present". Going through pcscd, shared,
-      # lets gpg and ykman use the card side by side.
+      # PC/SC, so gpg reports "Card not present".
+      #
+      # Don't add pcsc-shared: it turns off scdaemon's PIN cache, so every
+      # signature asks for the PIN again. ykman doesn't need it, because it
+      # kills scdaemon when it can't open the card and gpg starts a new one.
       home.file.scdaemonConf = mkIf isLinux {
         text = ''
           disable-ccid
-          pcsc-shared
         '';
         target = "${config.user.home}/.gnupg/scdaemon.conf";
       };
