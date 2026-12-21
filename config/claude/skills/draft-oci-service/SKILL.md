@@ -1,6 +1,6 @@
 ---
 name: draft-oci-service
-description: Use this skill when the user asks to add, draft, scaffold, or "stub out" a new OCI/podman containerized service for atlas (or any host using `modules.linux.oci.services.*`). Triggers include "add a new service", "set up <service> on atlas", "create an OCI module for X", "wrap <X> in nix", or any request to integrate a new docker-compose-style service into the dotfiles repo. The skill encodes hard-won conventions from the atlas-oci migration — sops patterns, postgres gotchas, encrypted dataset handling, gluetun integration, ZFS layout, and the bugs that bit during the original cutover.
+description: Use this skill when the user asks to add, draft, scaffold, or "stub out" a new OCI/podman containerized service for atlas (or any host using `modules.linux.oci.services.*`). Triggers include "add a new service", "set up <service> on atlas", "create an OCI module for X", "wrap <X> in nix", or any request to integrate a new docker-compose-style service into the dotfiles repo. The skill encodes hard-won conventions from the atlas-oci migration — sops patterns, postgres gotchas, encrypted dataset handling, gluetun integration, ZFS layout, offsite backup decisions, and the bugs that bit during the original cutover.
 ---
 
 # Drafting an OCI service module for atlas
@@ -22,6 +22,7 @@ Batch these into one or two messages. Skip what the user already told you.
 - **Stateful directories**: what does the service write to? Just `/config`? `/config` + `/data`? Nested? Look up the image's docs/README — don't guess.
 - **Database**: SQLite (no special handling), Postgres (separate dataset with `recordsize=8K` + sops-rendered `DATABASE_URL`), LiteDB (treat like SQLite), none.
 - **External media bind-mounts**: does it need read access to `/data/movies`, `/data/music`, etc.? These are *not* registered as managed datasets — pass them as opaque mount strings.
+- **What it can't rebuild**: for each stateful directory, which parts the service regenerates on its own (caches, thumbnails, transcodes, artwork and metadata fetched from providers, telemetry, downloads) and which it can't (its database, config it writes itself, uploads, keys it generated). Find this in the image's docs and the directory layout rather than asking; ask the user only for judgment calls, such as whether a history of metrics is worth keeping. It drives the backup decisions in Phase 3.
 
 ### Networking
 
@@ -164,6 +165,32 @@ sops.templates."<svc>-db-env".content = ''
 
 Both containers consume this env file. The postgres sidecar ignores `DATABASE_URL`; the app uses it directly (no shell expansion needed).
 
+### Backup decisions
+
+On a host with `modules.services.backup.enable`, every path in `_managedPaths` goes into the nightly offsite backup (restic to the Hetzner Storage Box) unless the module says otherwise. OCI paths default to `backup = true`, so a module with no decision backs up everything it registers, caches included. Decide per path while drafting:
+
+- **Keep, the default:** anything the service can't rebuild.
+- **`backup = false` on the path:** regenerable or covered elsewhere. Caches, transcodes, telemetry (prometheus, loki), queues (redis), downloads, and a postgres data directory (dumped instead, below). Add a one-line comment saying why, as the existing modules do.
+- **`backupExclude` for regenerable bulk inside a valuable path:** restic patterns relative to the path, such as `["MediaCover"]` in `radarr.nix`, or Jellyfin's `config/data/metadata`. `mkArrService` takes `backupExclude` too. A directory carrying a `CACHEDIR.TAG` needs nothing, because the backup runs with `--exclude-caches`.
+- **Postgres:** turn the data directory off and register a dump, as `forgejo.nix` does:
+
+  ```nix
+  "${cfg.baseDir}/db" = {
+    properties = cfg.dbProperties;
+    # Dumped instead; see modules.services.backup.postgres below.
+    backup = false;
+  };
+
+  modules.services.backup.postgres.<svc> = {
+    container = "<svc>_db";
+    inherit (cfg.postgres) user database;
+  };
+  ```
+
+  The dump runs `pg_dump` over the container's local socket, which the official postgres images allow without a password. After the first deploy, confirm with `podman exec <svc>_db psql -U <user> -d <db> -c 'select 1'`. For an image with its own documented backup procedure (Immich), read it from upstream source and set `dumpCommand` if plain `pg_dump --clean --if-exists` isn't what it uses.
+- **SQLite and other embedded databases:** nothing to do on a ZFS host. The backup reads a ZFS snapshot, so the file is crash-consistent, which SQLite recovers from. On a host without ZFS (janus) a live copy isn't atomic; tell the user instead of leaving the default.
+- **Never keep durable state in a podman named volume.** The backup only reads managed paths and the host's own declared paths, so a named volume is silently left out (janus's `netbird-mgmt` was the example). Named volumes are fine for caches, such as immich-ml's model cache.
+
 ### For services with structured config files (YAML/JSON)
 
 If the upstream supports a config file (`config.yml`, `config.json`, etc.), expose its fields as nix options and render via a sops template if the config must contain secrets, or `pkgs.writeText` if not. Build the structure as a nix attrset, then `builtins.toJSON` it (JSON is valid YAML — works for YAML consumers without an extra dep). Bind-mount the rendered file *on top of* the baseDir bind-mount: `"${config.sops.templates."<svc>-config".path}:<container-config-path>:ro"`. Set `mode = "0444"` on the sops template so the non-root container user can read it through `/run/secrets/`. See `nix/modules/linux/oci/filebrowser.nix` for the pattern. Not every field in the config necessarily has to be exposed as a module option: sensible defaults can be assumed. The options that should always be exposed are things that might vary between host machines or depend on the nix configuration. This largely depends on the service you're implementing. The user wishes to avoid boilerplate configuration in the codebase. Read the configuration details of the service to understand what should be surfaced versus what can be defaulted.
@@ -263,6 +290,13 @@ nix eval --raw '.#nixosConfigurations.atlas.config.sops.templates."<svc>-config"
 
 You should see `<SOPS:hash:PLACEHOLDER>` markers wherever placeholders are referenced — sops-nix substitutes those at activation time.
 
+On a host with backups enabled, check that the backup decisions came out as intended: the service's paths appear in `paths` (under `/run/backup/src` on ZFS hosts), the regenerable parts in `exclude`, and a postgres service in the dump list:
+
+```bash
+nix eval --json .#nixosConfigurations.<host>.config.services.restic.backups.offsite --apply 'b: { inherit (b) paths exclude; }'
+nix eval --json .#nixosConfigurations.<host>.config.modules.services.backup.postgres --apply builtins.attrNames
+```
+
 ---
 
 ## Reference: gotchas the migration surfaced
@@ -293,7 +327,7 @@ These all bit during the cutover; encoding so they don't bite again:
 - User-content datasets at `/data/sync`, `/data/org`, `/data/photos`, `/data/filebrowser/files` — encrypted, host-level wiring.
 - Timezone: `America/New_York`.
 - linuxserver-style images use uid=1000 / gid=100 (ryan / users) for content ownership.
-- Postgres images: pinned to specific major versions (immich = 14 with vectorchord, miniflux = 18-alpine, forgejo = whatever the legacy used).
+- Postgres images: each pinned to the major version its data is on. `nix/hosts/atlas/oci-images.json` is the source of truth (Immich runs 19 with vectorchord; forgejo 17; miniflux and paperless 18; sure 16).
 - Newt joins these networks: `default`, `immich`, `forgejo`, `miniflux` (add yours if external tunnel access needed).
 - gluetun is the WireGuard egress for the *arr stack via Mullvad.
 
@@ -301,7 +335,7 @@ These all bit during the cutover; encoding so they don't bite again:
 
 ## Output discipline
 
-- **Always show the user the proposed file before writing it.** A draft module is a substantial commit; let the user sanity-check the image name, ports, sops keys, and dependencies first.
+- **Always show the user the proposed file before writing it.** A draft module is a substantial commit; let the user sanity-check the image name, ports, sops keys, dependencies, and what will and won't be backed up first.
 - **Never silently auto-add to `secrets.yaml`** — that file requires the user's sops key to edit. Tell them the exact entries to add.
 - **Verify with `nix eval` before declaring done.** Use the placeholder dance for any new binary sops files, but **never overwrite real `nix/hosts/<host>/secrets/*` files**. Ask first if those paths already contain user-encrypted material.
 - **Don't run `nixos-rebuild switch` or `nix run '.#deploy-rs'`** — those are system-state-changing actions the user should run themselves.
