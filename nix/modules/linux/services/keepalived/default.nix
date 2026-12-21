@@ -152,13 +152,15 @@ in {
         };
     };
 
-    # VRRP uses IP protocol 112 — not a TCP/UDP port
+    # VRRP uses IP protocol 112 — not a TCP/UDP port. Peers are only ever on
+    # the VRRP interface, so adverts arriving over the overlay are refused.
+    # The nixos-fw chain is flushed on reload; a rule in INPUT would pile up.
     networking.firewall.extraCommands =
       ''
-        iptables -I INPUT -p vrrp -j ACCEPT
+        iptables -A nixos-fw -i ${cfg.interface} -p vrrp -j nixos-fw-accept
       ''
       + optionalString (cfg.virtualIpv6s != []) ''
-        ip6tables -I INPUT -p vrrp -j ACCEPT
+        ip6tables -A nixos-fw -i ${cfg.interface} -p vrrp -j nixos-fw-accept
       '';
   };
 }

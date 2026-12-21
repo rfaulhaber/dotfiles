@@ -51,6 +51,7 @@
         "flaresolverr"
         "requestrr"
         "soularr"
+        "shelfmark"
         # third-party credentials
         "tautulli"
       ] (_: {})
@@ -75,11 +76,6 @@
           # Prowlarr's Happy Eyeballs replays the clearance cookie over IPv6;
           # the cookie is bound to the exit address, so indexers stay blocked.
           ipv4Only = true;
-          extraPorts = [
-            "8888:8888/tcp" # HTTP proxy
-            "8388:8388/tcp" # Shadowsocks
-            "8388:8388/udp" # Shadowsocks
-          ];
         };
 
         transmission = {

@@ -116,8 +116,9 @@
             # Transit only: whatever lands here is imported and deleted.
             backup = false;
           };
-          # LLM model store shared to vulcan over NFS (ollama blobs are
-          # multi-GB sequential files, hence the large recordsize).
+          # Ollama blob store from when vulcan served models; not exported
+          # or mounted anywhere now. Blobs are multi-GB sequential files,
+          # hence the large recordsize.
           "data/llm/models" = {
             properties = {
               mountpoint = "/data/llm/models";
@@ -291,7 +292,12 @@
     };
 
     kernelPackages = pkgs.linuxPackages;
-    kernelParams = ["nohibernate"];
+    kernelParams = [
+      "nohibernate"
+      # OpenZFS otherwise lets the ARC grow to nearly all of RAM, which the
+      # containers compete for. 16 GiB still holds the working set.
+      "zfs.zfs_arc_max=17179869184"
+    ];
 
     zfs = {
       extraPools = ["system" "data"];
@@ -345,11 +351,7 @@
 
     firewall = {
       enable = true;
-      # required for pihole
-      allowedTCPPorts = [8085 80 53 67];
-      allowedUDPPorts = [53 67 68 546 547];
       extraCommands = ''
-        iptables -I INPUT 1 -p tcp -m tcp --dport 4711 -i lo -j ACCEPT
         iptables -I INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
       '';
       # The Prometheus container scrapes atlas's own exporters via
