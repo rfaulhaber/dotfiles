@@ -96,7 +96,7 @@
 ;; gh api repos/dakra/ghostel/commits/HEAD --jq .sha
 ;; or
 ;; git ls-remote https://github.com/dakra/ghostel HEAD | split column --regex \s+ hash | get hash | first
-(let ((ghostel-pin "bb3c15d122ff6349d4e5960afbfbe0f34c9adb51"))
+(let ((ghostel-pin "3bfc0ccba4e882d72e82bd319484700f1bdffddd"))
   (package! ghostel :pin ghostel-pin)
   (package! evil-ghostel :pin ghostel-pin))
 
