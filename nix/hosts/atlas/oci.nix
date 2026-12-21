@@ -449,6 +449,10 @@
           enable = true;
           baseDir = "/data/apps/vikunja";
           publicUrl = "https://tasks.3679.space";
+          # The Pangolin resource lets /api through without SSO so the apps
+          # work, which also exposes /api/v1/register to anyone. Accounts come
+          # from Pocket ID, whose OIDC logins create users regardless.
+          extraEnv.VIKUNJA_SERVICE_ENABLEREGISTRATION = "false";
           auth.openid = {
             enable = true;
             redirectUrl = "https://tasks.3679.space/auth/openid/pocketid";
