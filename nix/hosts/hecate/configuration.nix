@@ -150,8 +150,14 @@ in {
     firewall = {
       enable = true;
       # required for pihole
-      allowedTCPPorts = [8085 80 53 443];
+      allowedTCPPorts = [53];
       allowedUDPPorts = [53 123];
+      # The Pi-hole admin UI serves the LAN and overlay only, as on pallas:
+      # hecate has global IPv6 addresses too.
+      interfaces.wt0.allowedTCPPorts = [8085];
+      extraCommands = ''
+        iptables -A nixos-fw -p tcp -s 192.168.0.0/24 --dport 8085 -j nixos-fw-accept
+      '';
     };
   };
 }
