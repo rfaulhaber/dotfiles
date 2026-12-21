@@ -10,6 +10,6 @@ Each OCI module can specify a ZFS dataset to utilize, which will be created and 
 | CPU         | Intel(R) Core(TM) i7-4790 CPU @ 3.60GHz            |
 | RAM         | DDR4 32GB (4x8GB)                                  |
 | Motherboard | SuperMicro C7Z97-OCE                               |
-| Graphics    | N/A                                                |
+| Graphics    | GeForce GTX 1050 Ti                                |
 | NVME        | Samsung 970 Evo 500 GB M.2                         |
 | HDD         | 20 SAS 7200 RPM variable sized, total space: 128TB |

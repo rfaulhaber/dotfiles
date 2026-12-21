@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 
-# Run `nix flake update nixpkgs`, compute a diff of root-level inputs before
+# Run `nix flake update`, compute a diff of root-level inputs before
 # and after, commit the updated flake.lock to a new branch, and push it. The
 # diff is written to input-changes.json in the workspace root; the workflow
 # uploads it as an artifact for the finalize job to render into the PR body.
@@ -13,8 +13,8 @@
 print "=== Capturing pre-update flake metadata ==="
 let before = (nix flake metadata --json | from json)
 
-# --- Update nixpkgs ---
-print "=== Updating nixpkgs ==="
+# --- Update inputs ---
+print "=== Updating flake inputs ==="
 nix flake update
 
 # --- Capture after state ---
