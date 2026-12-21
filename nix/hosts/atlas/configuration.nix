@@ -292,7 +292,12 @@
     };
 
     kernelPackages = pkgs.linuxPackages;
-    kernelParams = ["nohibernate"];
+    kernelParams = [
+      "nohibernate"
+      # OpenZFS otherwise lets the ARC grow to nearly all of RAM, which the
+      # containers compete for. 16 GiB still holds the working set.
+      "zfs.zfs_arc_max=17179869184"
+    ];
 
     zfs = {
       extraPools = ["system" "data"];
