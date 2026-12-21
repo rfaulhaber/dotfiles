@@ -212,9 +212,6 @@ in {
         "--storage.tsdb.retention.time=${cfg.retentionTime}"
         "--web.console.libraries=/usr/share/prometheus/console_libraries"
         "--web.console.templates=/usr/share/prometheus/consoles"
-        # Lifecycle endpoint enables `curl -X POST :9090/-/reload` so
-        # config changes can be picked up without restarting the container.
-        "--web.enable-lifecycle"
       ];
       ports = ["${toString cfg.port}:9090"];
       extraOptions =
