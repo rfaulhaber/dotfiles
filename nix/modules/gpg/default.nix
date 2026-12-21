@@ -53,6 +53,19 @@ in {
         text = "pinentry-program /etc/profiles/per-user/${config.user.name}/bin/pinentry-mac";
         target = "${config.user.home}/.gnupg/gpg-agent.conf";
       };
+
+      # pcscd (enabled by the yubikey module, and what ykman talks to) claims
+      # the YubiKey's CCID interface whenever it is running. scdaemon's own
+      # CCID driver then fails to open the device and does not fall back to
+      # PC/SC, so gpg reports "Card not present". Going through pcscd, shared,
+      # lets gpg and ykman use the card side by side.
+      home.file.scdaemonConf = mkIf isLinux {
+        text = ''
+          disable-ccid
+          pcsc-shared
+        '';
+        target = "${config.user.home}/.gnupg/scdaemon.conf";
+      };
     }
     # merged inside the mkIf call, not onto its result: `mkIf c {...} // {...}`
     # yields {_type="if"; condition; content;} plus stray keys that
