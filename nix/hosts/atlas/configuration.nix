@@ -180,19 +180,11 @@
         exclude = let
           stage = config.modules.services.backup.stageRoot;
           books = "${stage}/data/books";
-        in
-          [
-            # Everything but the catalog, metadata.db and its -wal and -shm.
-            "${books}/*"
-            "!${books}/metadata.db*"
-          ]
-          # Seeding in stages, since an interrupted first upload keeps none
-          # of its progress and the Monday reboot must not land inside one.
-          # Each stage drops the next group once the previous run completes.
-          ++ map (ds: "${stage}/${ds}") [
-            # Stage 3, about 720 GiB.
-            "data/files/archive/tumblr"
-          ];
+        in [
+          # Everything but the catalog, metadata.db and its -wal and -shm.
+          "${books}/*"
+          "!${books}/metadata.db*"
+        ];
       };
       sudo-rs.enable = true;
       observability-agent = {
