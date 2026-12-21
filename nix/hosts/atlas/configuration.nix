@@ -190,11 +190,6 @@
           # of its progress and the Monday reboot must not land inside one.
           # Each stage drops the next group once the previous run completes.
           ++ map (ds: "${stage}/${ds}") [
-            # Stage 2, about 210 GiB.
-            "data/files/org"
-            "data/files/sync"
-            "data/files/graphene-backups"
-            "data/apps/immich/files"
             # Stage 3, about 720 GiB.
             "data/files/archive/tumblr"
           ];
