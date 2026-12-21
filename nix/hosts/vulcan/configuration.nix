@@ -51,13 +51,32 @@
         # and only root can read the journal. Declared here as well as in
         # disko.nix because disko never runs on the installed host.
         datasets = {
-          "zroot/root".properties.acltype = "posix";
+          "zroot/root" = {
+            properties.acltype = "posix";
+            # Rebuilt from this repo. The host identity keys on it are backed
+            # up from the live filesystem.
+            backup = false;
+          };
           # The only auto-snapshotted datasets on this host. zfstools skips any
           # dataset whose com.sun:auto-snapshot isn't true; retention is set by
           # services.zfs.autoSnapshot below.
           "zroot/apps/plex".properties."com.sun:auto-snapshot" = "true";
           "zroot/apps/jellyfin".properties."com.sun:auto-snapshot" = "true";
         };
+      };
+      backup = {
+        enable = true;
+        # Clear of the router's weekly reboot, Mondays at 03:00, and after
+        # atlas's run has started, since both share the house's uplink.
+        schedule = "*-*-* 04:30:00";
+        exclude = let
+          heroic = "${config.modules.services.backup.stageRoot}/store/games/heroic";
+        in [
+          # Only the Wine prefixes, where saves live. The games download
+          # again from GOG.
+          "${heroic}/*"
+          "!${heroic}/Prefixes"
+        ];
       };
       sudo-rs.enable = true;
       observability-agent = {
