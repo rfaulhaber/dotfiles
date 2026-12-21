@@ -113,10 +113,6 @@
             server = "atlas";
             path = "/data/tv";
           };
-          "/mnt/llm/models" = {
-            server = "atlas";
-            path = "/data/llm/models";
-          };
           # ROM library for wolf's EmulationStation: its roms/ subdirectory is
           # bound into sessions at /ROMs by wolf.appMounts.es-de in oci.nix.
           "/mnt/games/roms" = {
