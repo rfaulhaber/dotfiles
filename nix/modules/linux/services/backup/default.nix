@@ -53,9 +53,12 @@
     inherit (cfg) inhibitsSleep;
     # restic splits sftp.args shell-style. BatchMode turns a missing key or
     # unknown host key into an immediate failure instead of a prompt nobody
-    # answers; the keepalives stop a stalled upload hanging forever.
+    # answers; the keepalives stop a stalled upload hanging forever. IPv4 only,
+    # because the LAN's IPv6 addresses expire every few minutes, and a host
+    # using temporary ones comes back with a different address, killing any
+    # upload in progress.
     extraOptions = [
-      "sftp.args='-i ${secret "ssh-key"} -o IdentitiesOnly=yes -o UserKnownHostsFile=${secret "known-hosts"} -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -o BatchMode=yes -o ServerAliveInterval=60 -o ServerAliveCountMax=5'"
+      "sftp.args='-i ${secret "ssh-key"} -o IdentitiesOnly=yes -o UserKnownHostsFile=${secret "known-hosts"} -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -o BatchMode=yes -o AddressFamily=inet -o ServerAliveInterval=60 -o ServerAliveCountMax=5'"
     ];
     # Only the orchestrator is scheduled.
     timerConfig = null;
