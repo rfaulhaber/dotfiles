@@ -189,6 +189,12 @@
     hostId = "896980a5";
 
     useDHCP = false;
+
+    # The router's short IPv6 lifetimes expire addresses every few minutes. A
+    # stable address comes straight back and connections resume; a temporary one
+    # is replaced by a new random address, which kills them.
+    tempAddresses = "disabled";
+
     # The NIC shares the B550 chipset bridge with M2_2, so PCI-slot-derived
     # names shift whenever a device lands there — installing the store NVMe
     # renamed enp4s0 to enp5s0 and silently orphaned every reference. lan0 is
