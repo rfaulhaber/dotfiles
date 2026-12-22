@@ -175,9 +175,6 @@
         # About 200 Mbit/s of the house's 1 Gbit/s uplink, which vulcan's
         # media servers share.
         uploadLimitKiB = 25600;
-        # Off while the repository is seeded: a stage can outrun the check's
-        # 12 h grace.
-        healthcheck.enable = false;
         exclude = let
           stage = config.modules.services.backup.stageRoot;
           books = "${stage}/data/books";
