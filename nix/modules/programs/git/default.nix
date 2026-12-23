@@ -6,6 +6,10 @@
 }: let
   inherit (lib) mkEnableOption mkOption types mkIf optionals;
   cfg = config.modules.programs.git;
+
+  gitSign =
+    builtins.readFile ../../../../bin/git-sign.nu
+    |> lib.my.writeNushellScriptBin pkgs "git-sign";
 in {
   options.modules.programs.git = {
     enable = mkEnableOption false;
@@ -43,6 +47,13 @@ in {
           merge.conflictStyle = "zdiff3";
           push.autoSetupRemote = true;
           fetch.prune = true;
+          # Defined here instead of through home-manager's `hooks` option,
+          # which sets core.hooksPath: a repository that sets its own would
+          # silently drop the check. git runs this one alongside those hooks.
+          hook.signed-commits = {
+            event = "pre-push";
+            command = "${gitSign}/bin/git-sign check-push";
+          };
         };
 
         signing = {
@@ -58,6 +69,6 @@ in {
       };
     };
 
-    user.packages = optionals cfg.useJJ [pkgs.jujutsu];
+    user.packages = [gitSign] ++ optionals cfg.useJJ [pkgs.jujutsu];
   };
 }
