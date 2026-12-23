@@ -3,7 +3,8 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.programs.direnv;
 in {
   options.modules.programs.direnv = {enable = mkEnableOption false;};
@@ -19,12 +20,15 @@ in {
         # shell's store bash would leak into every $SHELL consumer (tmux
         # default-shell, `exec $env.SHELL`, ...). Wrap its use_flake — direnv
         # sources lib/*.sh (nix-direnv) before this file — and keep the
-        # interactive SHELL.
+        # interactive SHELL. The dump also carries stdenv's lowercase `shell`;
+        # nushell matches environment names case-insensitively, so loading it
+        # overwrites SHELL just the same.
         eval "$(declare -f use_flake | sed '1s/use_flake/_nix_direnv_use_flake/')"
         use_flake() {
           local saved_shell=''${SHELL:-__UNSET__}
           _nix_direnv_use_flake "$@"
           local status=$?
+          unset shell
           if [[ $saved_shell == __UNSET__ ]]; then
             unset SHELL
           else
