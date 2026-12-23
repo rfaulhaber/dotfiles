@@ -6,7 +6,8 @@
 # is the global pre-push hook, which refuses to push what is still unsigned.
 #
 # A signature is part of the commit it signs, so signing gives a commit and all
-# its descendants new hashes. Commits already on a remote are never touched.
+# its descendants new hashes. Commits on a remote-tracking branch are never
+# touched.
 
 def fail [message: string] {
   print -e $message
@@ -49,11 +50,35 @@ def identity [headers: list<string>, role: string]: nothing -> record {
   }
 }
 
+# The raw text of a commit. commit-tree writes only the standard headers and
+# text messages, so anything else is refused here instead of being lost.
+def read-commit [id: string]: nothing -> string {
+  let short = $id | str substring 0..<10
+  let bytes = ^git cat-file commit $id | into binary
+  # Decoding replaces invalid bytes without an error, so compare what comes back.
+  let raw = $bytes | decode utf-8
+  if ($raw | into binary) != $bytes {
+    fail $"commit ($short) is not UTF-8, which git sign cannot rebuild; no branches were changed"
+  }
+  let extra = $raw
+  | split row --number 2 "\n\n"
+  | first
+  | lines
+  | where $it !~ '^ '
+  | each { split row " " | first }
+  | where $it not-in [tree parent author committer gpgsig gpgsig-sha256]
+  | uniq
+  if ($extra | is-not-empty) {
+    fail $"signing commit ($short) would drop its ($extra | str join ', ') header; no branches were changed"
+  }
+  $raw
+}
+
 # Recreate a commit with a signature. It is rebuilt from its own tree instead of
 # rebased, so hand-resolved merges cannot conflict again and the working tree is
 # never involved. Returns null when signing fails.
-def sign-commit [id: string, parents: list<string>]: nothing -> any {
-  let raw = ^git cat-file commit $id | complete | get stdout | split row --number 2 "\n\n"
+def sign-commit [commit: string, parents: list<string>]: nothing -> any {
+  let raw = $commit | split row --number 2 "\n\n"
   let headers = $raw | first | lines
   let tree = $headers | first | str substring 5..
   let parent_args = $parents | each {|parent| [-p $parent] } | flatten
@@ -73,6 +98,14 @@ def main [
 ] {
   if $env.CLAUDECODE? != null {
     fail "git sign waits for a touch of the signing key; run it in your own terminal"
+  }
+
+  # jj follows a commit by its change id, so a rewrite behind its back looks
+  # like an abandoned commit and jj moves its working copy off the branch.
+  let common = ^git rev-parse --path-format=absolute --git-common-dir | complete
+  if $common.exit_code != 0 { fail ($common.stderr | str trim) }
+  if ($common.stdout | str trim | path dirname | path join .jj | path exists) {
+    fail "this is a jj repository; sign with `jj sign` so jj keeps track of the commits"
   }
 
   let branches = if ($branches | is-empty) {
@@ -101,13 +134,14 @@ def main [
     print "nothing to sign"
     return
   }
+  let stale = $stale | insert raw {|commit| read-commit $commit.id }
 
   let label = $"($stale | length) commit(if ($stale | length) != 1 { 's' }) on ($branches | str join ', ')"
   print -e $"signing ($label); touch the key when it blinks"
   mut signed = {}
   for commit in $stale {
     let done = $signed
-    let new = sign-commit $commit.id ($commit.parents | each {|parent| $done | get --optional $parent | default $parent })
+    let new = sign-commit $commit.raw ($commit.parents | each {|parent| $done | get --optional $parent | default $parent })
     if $new == null { fail "no branches were changed; run git sign again" }
     $signed = $signed | insert $commit.id $new
   }
@@ -126,6 +160,14 @@ def main [
     fail "no branches were changed; run git sign again"
   }
   print $"signed ($label)"
+
+  let left = ^git for-each-ref --format="%(refname:short)|%(objectname)|%(*objectname)" refs/heads refs/tags
+  | lines
+  | split column "|" name id peeled
+  | where {|ref| $ref.id in ($done | columns) or $ref.peeled in ($done | columns) }
+  if ($left | is-not-empty) {
+    print -e $"still on the unsigned commits: ($left.name | str join ', ')"
+  }
 }
 
 # pre-push hook: refuse unsigned commits that no remote has yet. git names the
@@ -151,5 +193,12 @@ def "main check-push" [
   ^git log --no-walk=unsorted --format="  %h %s" ...($unsigned.id | first 10) | print -e $in
   if ($unsigned | length) > 10 { print -e $"  and (($unsigned | length) - 10) more" }
   let branches = $pushes.local_ref | where $it starts-with "refs/heads/" | str replace "refs/heads/" ""
-  fail $"run: ([git sign ...$branches] | str join ' ')"
+  # HEAD is the current branch, which `git sign` takes by default.
+  let hint = if ($branches | is-empty) and "HEAD" not-in $pushes.local_ref { ["<branch>"] } else { $branches }
+  print -e $"run: ([git sign ...$hint] | str join ' ')"
+  let tags = $pushes.local_ref | where $it starts-with "refs/tags/" | str replace "refs/tags/" ""
+  if ($tags | is-not-empty) {
+    print -e $"a tag stays on the unsigned commit, so afterward recreate the tag: ($tags | str join ', ')"
+  }
+  exit 1
 }

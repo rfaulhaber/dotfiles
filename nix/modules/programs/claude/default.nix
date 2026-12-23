@@ -100,10 +100,11 @@ in {
       type = types.listOf types.str;
       default = [
         # The global pre-push hook refuses unsigned commits. These are the ways
-        # around it: the flag that skips hooks, and the GitHub tools that
-        # commit through the API without git.
+        # around it: the flag that skips hooks, jj, which never runs them, and
+        # the GitHub tools that commit through the API without git.
         "Bash(git push*--no-verify*)"
         "Bash(git -C * push*--no-verify*)"
+        "Bash(jj git push*)"
         "mcp__plugin_hm_github__push_files"
         "mcp__plugin_hm_github__create_or_update_file"
         "mcp__plugin_hm_github__delete_file"

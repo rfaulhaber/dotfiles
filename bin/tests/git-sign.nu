@@ -21,6 +21,8 @@ $"[user]
   defaultBranch = main
 [gpg]
   format = ssh
+[gpg \"ssh\"]
+  allowedSignersFile = /dev/null
 [hook \"signed-commits\"]
   event = pre-push
   command = \"nu '($script)' check-push\"
@@ -248,6 +250,71 @@ do {
   ^git tag v1
   let tagged = (push origin v1)
   assert equal $tagged.exit_code 0 $tagged.stderr
+}
+
+print "refuses commits it cannot rebuild exactly"
+do {
+  cd (new-repo merged-tag)
+  ^git switch -q -c side
+  commit one
+  ^git tag -s v1 -m v1
+  ^git switch -q main
+  commit two
+  ^git merge -q --no-ff --no-edit v1
+  let before = (sha HEAD)
+  assert ((headers HEAD) =~ '(?m)^mergetag ')
+  let result = (sign)
+  assert equal $result.exit_code 1
+  assert ($result.stderr | str contains "mergetag") $result.stderr
+  assert ($result.stderr | str contains (^git rev-parse --short HEAD | str trim)) $result.stderr
+  assert equal (sha HEAD) $before
+}
+do {
+  cd (new-repo latin1)
+  # git rewrites stray bytes as UTF-8 itself unless told the encoding, so the
+  # commit without an encoding header has to be written as a raw object.
+  let latin1 = 0x[63 61 66 e9 0a]
+  let declared = ($latin1 | ^git -c i18n.commitEncoding=ISO-8859-1 commit-tree (sha "HEAD^{tree}") -p HEAD | str trim)
+  let raw = ($"(headers HEAD)\n\n" | into binary | bytes add --end $latin1 | ^git hash-object -t commit -w --stdin | str trim)
+  for id in [$declared $raw] {
+    ^git update-ref refs/heads/main $id
+    ^git update-ref -d refs/remotes/origin/main
+    let result = (sign)
+    assert equal $result.exit_code 1
+    assert ($result.stderr | str contains "not UTF-8") $result.stderr
+    assert equal (sha HEAD) $id
+  }
+}
+
+print "refuses in a jj repository"
+do {
+  cd (new-repo jj)
+  commit one
+  mkdir .jj
+  let before = (sha HEAD)
+  let result = (sign)
+  assert equal $result.exit_code 1
+  assert ($result.stderr | str contains "jj") $result.stderr
+  assert equal (sha HEAD) $before
+}
+
+print "names the tags and branches left on the unsigned commits"
+do {
+  cd (new-repo leftovers)
+  commit one
+  ^git tag -a v1 -m v1
+  ^git tag light
+  ^git branch other
+  let refused = (push origin main v1)
+  assert ($refused.stderr | str contains "git sign main") $refused.stderr
+  assert ($refused.stderr | str contains "recreate the tag: v1") $refused.stderr
+  let result = (sign)
+  assert equal $result.exit_code 0 $result.stderr
+  let warning = ($result.stderr | lines | where $it =~ "still on the unsigned commits" | first)
+  for name in [v1 light other] { assert ($warning | str contains $name) $warning }
+  assert not ($warning | str contains main) $warning
+  let tag_only = (push origin v1)
+  assert ($tag_only.stderr | str contains "git sign <branch>") $tag_only.stderr
 }
 
 rm -r $tmp
