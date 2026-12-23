@@ -98,7 +98,17 @@ in {
 
     deniedTools = mkOption {
       type = types.listOf types.str;
-      default = [];
+      default = [
+        # The global pre-push hook refuses unsigned commits. These are the ways
+        # around it: the flag that skips hooks, jj, which never runs them, and
+        # the GitHub tools that commit through the API without git.
+        "Bash(git push*--no-verify*)"
+        "Bash(git -C * push*--no-verify*)"
+        "Bash(jj git push*)"
+        "mcp__plugin_hm_github__push_files"
+        "mcp__plugin_hm_github__create_or_update_file"
+        "mcp__plugin_hm_github__delete_file"
+      ];
       description = "Tool patterns to always deny.";
     };
 
@@ -406,6 +416,14 @@ in {
             attribution = {
               commit = "";
               pr = "";
+            };
+            # Signing needs a touch of the YubiKey, so a commit made while
+            # nobody is at the desk would time out. Claude's are left unsigned
+            # and signed together with `git sign` when the work lands.
+            env = {
+              GIT_CONFIG_COUNT = "1";
+              GIT_CONFIG_KEY_0 = "commit.gpgSign";
+              GIT_CONFIG_VALUE_0 = "false";
             };
             tui = "fullscreen";
             editorMode = "vim";

@@ -7,11 +7,7 @@ description: Use when the user wants Claude to work through a backlog unattended
 
 ## Overview
 
-An interactive session drives a self-paced `/loop`. Each wakeup pulls a batch from a durable queue,
-fans it out through a Workflow of sonnet implementers and opus verifiers in isolated worktrees, and
-lands each success as a PR for the human to review in the morning. Nothing about the run lives in
-the conversation: the queue, the deadline, the attempt counters and the report are labels and files,
-so compaction, a restart, or a usage-limit wait costs nothing.
+An interactive session drives a self-paced `/loop`. Each wakeup pulls a batch from a durable queue, fans it out through a Workflow of sonnet implementers and opus verifiers in isolated worktrees, and leaves each success as a local branch with its PR text saved. The commits are unsigned and git refuses to push them, so in the morning the user signs them all at once and `/overnight land` opens the PRs. Nothing about the run lives in the conversation: the queue, the deadline, the attempt counters and the report are labels and files, so compaction, a restart, or a usage-limit wait costs nothing.
 
 Why an open interactive session rather than a headless script: only an interactive session signed
 in with a claude.ai subscription waits out a usage limit and resumes on its own (the
@@ -22,23 +18,23 @@ and agent-team teammates fail the turn instead. Leave the terminal open.
 
 | Piece | Where | Role |
 |---|---|---|
-| `scripts/overnight.nu` | this skill | queue, run state, report; both backends |
+| `scripts/overnight.nu` | this skill | queue, run state, PR drafts, report; both backends |
 | `workflow.js` | this skill | one batch: implement, verify, one fix round |
 | `references/loop-prompt.md` | this skill | the `/loop` prompt, with placeholders |
 | `.claude/overnight.toml` | target repo, tracked | project config |
-| `.claude/overnight/` | target repo, ignored | `run.json` and `report.md` |
+| `.claude/overnight/` | target repo, ignored | `run.json`, `drafts.json` and `report.md` |
 | `overnight-plan.toml` | target repo, tracked | the queue for the `file` backend |
 
 Invoke the helper as `nu <skill dir>/scripts/overnight.nu <command>` from the repository root.
 `--help` lists commands. Query commands (`config`, `candidates`, `show`, `queue list`, `next`,
-`deadline`, `run status`, `attempt`) print JSON on stdout; mutating commands (`queue add`,
-`queue remove`, `mark`, `pr open`, `labels ensure`, `run start`, `run stop`, `report append`) print
+`deadline`, `run status`, `attempt`, `pr drafts`) print JSON on stdout; mutating commands (`queue add`,
+`queue remove`, `mark`, `pr draft`, `pr open`, `labels ensure`, `run start`, `run stop`, `report append`) print
 nothing on success and exit non-zero with the error on failure. Diagnostics go to stderr.
 
 Two queue backends share one command surface. **github**: a task is an issue, its state is a
 `<prefix>:<state>` label, and the acceptance criteria live in a marked triage comment on the issue.
 **file**: a task is a row in `overnight-plan.toml`. States are the same in both: `queued`,
-`active`, `review` (PR open), `blocked`, `done`.
+`active`, `review` (branch ready to sign, or PR open), `blocked`, `done`.
 
 ## Config
 
@@ -137,9 +133,27 @@ Then:
    cleanly at the next wakeup.
 
 The loop prompt is authoritative for what a cycle does. In short: check the deadline, process any
-finished batch into PRs or retries, launch the next batch through `workflow.js`, and reschedule.
+finished batch into PR drafts or retries, launch the next batch through `workflow.js`, and reschedule.
 The Workflow runs in the background and its completion notification wakes the loop; the 1800-second
 wakeup is only a fallback.
+
+## `/overnight land`
+
+The morning half of a run, with the user present.
+
+1. `overnight.nu pr drafts` lists the finished branches. Summarize each one; the user may drop some
+   from this round.
+2. Give the user one line to run in their own terminal, from the repository root:
+   `git sign <branch> <branch> ...`. It waits for a touch of their YubiKey and refuses to run in a
+   Claude session. Wait for them to confirm.
+3. `git push -u origin <branch> <branch> ...`. A refusal names commits that are still unsigned;
+   go back to step 2 with it.
+4. `overnight.nu pr open <id>` for each one. It takes the branch, title and body from the draft and
+   drops the draft once the PR exists. CI starts here, not overnight, so watch it before calling a
+   task finished.
+
+A file-backend queue without `repo` cannot open PRs; stop after step 3 and give the user the titles
+and bodies.
 
 ## `/overnight status`, `/overnight stop`, `/overnight report`
 
@@ -147,15 +161,11 @@ wakeup is only a fallback.
   --limit 50` for what is still queued. For github, list issues by the `overnight:active`,
   `overnight:review` and `overnight:blocked` labels; for file, read the plan file.
 - stop: `overnight.nu run stop`. The loop exits at its next wakeup; use Esc for immediate.
-- report: `overnight.nu report show`, then `overnight.nu queue list --table` for PRs opened and
-  tasks blocked with their notes. A `blocked` note that says the branch is ready but PR creation
-  failed means the work exists on the named branch and only the PR is missing. Tasks still
-  `active` after the run ended are orphans of a lost workflow notification or an interrupted
-  cycle; re-queue them with `overnight.nu mark <id> queued` or leave them for the user to judge.
+- report: `overnight.nu report show`, then `overnight.nu queue list --table` for branches ready to sign and tasks blocked with their notes, then offer `/overnight land`. A `blocked` note that says the branch is ready but its PR draft failed means the work exists on the named local branch and only the PR text is missing. Tasks still `active` after the run ended are orphans of a lost workflow notification or an interrupted cycle; re-queue them with `overnight.nu mark <id> queued` or leave them for the user to judge.
 
 ## Guardrails built in
 
-- Every implementer and verifier works in its own git worktree and pushes only its own branch.
+- Every implementer and verifier works in its own git worktree and commits only to its own local branch. Nothing is pushed until the user has signed it.
 - A task gets `max_attempts` tries, then is marked `blocked` with the reason and the loop moves on.
 - The deadline lives in `run.json` and is checked at the top of every cycle. One cycle can overrun
   it by at most the fallback wakeup.
@@ -170,6 +180,6 @@ wakeup is only a fallback.
 | Running the loop from `claude -p` or a cron | Dies at the first usage limit | Interactive session left open |
 | Queuing a task whose blocker is another queued task | Sits until the blocker is merged by a human | Queue independent work; chain across nights |
 | Vague criteria ("improve X") | Implementer guesses, verifier rejects, two attempts burned | Behavior, files, tests to exist |
-| Checks that need a database | Every attempt fails on setup | Hermetic subset; CI runs the rest on the PR |
+| Checks that need a database | Every attempt fails on setup | Hermetic subset; CI runs the rest once the PR is open |
 | Setting `autoContinueAtUsageLimit` in the repo's `.claude/settings.json` | Project-level values are ignored, and if they are the only source the feature turns off | Leave the user-level default |
 | Large batch on a Rust workspace | Worktrees compile in parallel, disk and CPU saturate | `batch = 2` or 3, shared `CARGO_TARGET_DIR` |
