@@ -1,0 +1,43 @@
+layout {
+    tab_template name="ui" {
+        pane size=1 borderless=true {
+            plugin location="tab-bar"
+        }
+        children
+        pane size=1 borderless=true {
+            plugin location="status-bar"
+        }
+    }
+
+    ui {
+        pane split_direction="vertical" {
+            pane size="50%" stacked=true {
+                pane command="claude" expanded=true
+                pane command="claude" start_suspended=true
+                pane command="claude" start_suspended=true
+            }
+            pane size="50%" focus=true
+        }
+    }
+
+    // Without this, later tabs in a session started from this layout open with no
+    // tab bar or status bar.
+    new_tab_template {
+        pane size=1 borderless=true {
+            plugin location="tab-bar"
+        }
+        pane
+        pane size=1 borderless=true {
+            plugin location="status-bar"
+        }
+    }
+
+    // Never matches; it only displaces zellij's default swap layouts. Those fill
+    // their slots by position, so opening a pane with Alt n would move Claude
+    // panes out of the stack.
+    swap_tiled_layout name="manual" {
+        ui min_panes=100 {
+            pane
+        }
+    }
+}

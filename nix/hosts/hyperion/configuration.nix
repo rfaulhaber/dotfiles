@@ -117,12 +117,10 @@
       mcp.servers = {
         codegraph.agents = {
           claude = true;
-          crush = true;
           opencode = true;
         };
         github.agents = {
           claude = true;
-          crush = true;
           opencode = true;
         };
         ebay.agents.claude = true;
@@ -266,7 +264,6 @@
         dataDir = "/bulk/llm";
         dataset = "bulk/llm";
         agents = {
-          crush = true;
           opencode = true;
           pi = true;
           llm = true;

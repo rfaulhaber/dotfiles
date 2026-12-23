@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.programs.zellij;
   colors = config.modules.themes.colors.withHashtag;
 
@@ -81,6 +82,7 @@ in {
   config = mkIf cfg.enable {
     home.programs.zellij = {
       enable = true;
+      layouts.claude = ./claude.kdl;
       settings =
         {
           default_mode = cfg.defaultMode;
