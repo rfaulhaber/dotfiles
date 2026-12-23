@@ -88,4 +88,15 @@ assert.ok(!impl.includes('web: pnpm test'), 'implement prompt must only list the
 const fix = calls.find(c => c.kind === 'fix' && c.id === 'C').prompt
 assert.ok(fix.includes('- missing test'))
 
+// Commits stay unsigned until morning, so branches are handed over locally.
+for (const c of calls) assert.ok(!c.prompt.includes('git push'), `${c.kind}:${c.id} prompt must not push`)
+for (const p of [impl, fix]) {
+  assert.ok(p.includes('Never push'))
+  assert.ok(p.includes('git switch --detach'), 'a branch left checked out blocks the next worktree')
+}
+assert.ok(impl.includes('refs/heads/overnight/A-task'), 'a retry must find the earlier local branch')
+const verify = calls.find(c => c.kind === 'verify' && c.id === 'A').prompt
+assert.ok(verify.includes('origin/main...overnight/A-task'))
+for (const c of calls) assert.ok(!c.prompt.includes('origin/overnight/'), `${c.kind}:${c.id} must read the local branch`)
+
 console.log('workflow tests passed')

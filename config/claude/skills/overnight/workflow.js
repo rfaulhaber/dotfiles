@@ -1,6 +1,6 @@
 export const meta = {
   name: 'overnight-batch',
-  description: 'Implement, verify and hand off one batch of overnight tasks as PR-ready branches',
+  description: 'Implement, verify and hand off one batch of overnight tasks as local branches ready to sign',
   phases: [
     { title: 'Implement', detail: 'one implementer per task in its own worktree', model: 'sonnet' },
     { title: 'Verify', detail: 'adversarial review of each branch against its acceptance criteria' },
@@ -13,9 +13,11 @@ export const meta = {
 //   config  the JSON object printed by `overnight.nu config`
 // Output: { results: [{ id, title, status: 'ready' | 'failed', branch, summary, pr_body?, failure? }] }
 //
-// Agents here never open PRs and never merge. The orchestrator turns each
-// `ready` result into a PR and each `failed` one into a retry or a block, so
-// every GitHub write stays in one place and stays idempotent.
+// Agents here never push, open PRs or merge. Their commits are unsigned, which
+// git refuses to push, so work is handed over as local branches: worktrees of
+// one repository share them. The orchestrator turns each `ready` result into a
+// PR draft and each `failed` one into a retry or a block, so every GitHub write
+// stays in one place and stays idempotent.
 
 const tasks = Array.isArray(args?.tasks) ? args.tasks : []
 const config = args?.config || {}
@@ -70,13 +72,13 @@ function taskCard(task) {
 function houseRules(task) {
   return [
     `Branch: ${task.branch}, based on origin/${base}.`,
-    'Checks that must pass before you push, run from the worktree root:',
+    'Checks that must pass before you commit, run from the worktree root:',
     checksFor(task),
     envBlock ? `Set these environment variables for every check:\n${envBlock}` : null,
     config.commit_style ? `Commit message style: ${config.commit_style}` : null,
     '',
     'Hard limits:',
-    '- Never push to any branch other than yours, never force-push, never merge, never open a PR.',
+    '- Commit only to your own branch. Never push, never merge, never open a PR. The commits are unsigned on purpose; do not try to sign them.',
     '- Never weaken a check to get to green: no skipped or deleted tests, no lint suppressions, no loosened assertions. If a check fails for a reason outside your change, stop and report failed with the evidence.',
     '- Stay inside the scope of the task. Unrelated cleanups belong in a sentence of your summary, not in the diff.',
     '- Nobody will answer questions tonight. Decide, do, and report; an honest failed report beats a guessed implementation.',
@@ -93,20 +95,20 @@ function implementPrompt(task) {
     houseRules(task),
     '',
     'Steps:',
-    `1. Run \`git fetch origin\`. If origin/${task.branch} exists, a previous attempt left work there: check it out, read its log, and continue from it. Otherwise run \`git checkout -b ${task.branch} origin/${base}\`.`,
+    `1. Run \`git fetch origin\`. If \`git show-ref --verify refs/heads/${task.branch}\` succeeds, a previous attempt left work there: run \`git switch --ignore-other-worktrees ${task.branch}\`, read its log, and continue from it. Otherwise run \`git switch --no-track -c ${task.branch} origin/${base}\`.`,
     '2. Read the code the task touches before changing it. Follow the repository CLAUDE.md conventions; they apply to you.',
     '3. Implement the acceptance criteria, including the tests the repository expects for new behavior.',
     '4. Run every check listed above. All must pass.',
-    `5. Commit in the repository style and run \`git push -u origin ${task.branch}\`.`,
+    '5. Commit in the repository style, then run `git switch --detach` so the next worktree can check the branch out.',
     '6. Report: status ready or failed, the branch, a summary written for a PR body, the checks you ran, and on failure what blocked you.',
   ].join('\n')
 }
 
 function verifyPrompt(task, impl) {
   return [
-    `Claim to verify: branch origin/${impl.branch || task.branch} satisfies the acceptance criteria of task #${task.id} and would pass this repository's CI without any gate having been weakened.`,
+    `Claim to verify: local branch ${impl.branch || task.branch} satisfies the acceptance criteria of task #${task.id} and would pass this repository's CI without any gate having been weakened.`,
     '',
-    `You are in an isolated worktree. Run \`git fetch origin\`, then examine \`git diff origin/${base}...origin/${impl.branch || task.branch}\` and the files as they exist on that branch. When the diff touches behavior, check the branch out here and run the relevant checks yourself rather than trusting the report; say which you ran.`,
+    `You are in an isolated worktree. Run \`git fetch origin\`, then examine \`git diff origin/${base}...${impl.branch || task.branch}\` and the files as they exist on that branch, which exists only locally. When the diff touches behavior, run \`git switch --detach ${impl.branch || task.branch}\` here and run the relevant checks yourself rather than trusting the report; say which you ran.`,
     '',
     taskCard(task),
     '',
@@ -139,10 +141,10 @@ function fixPrompt(task, impl, findings) {
     impl.summary || '(none)',
     '',
     'Steps:',
-    `1. \`git fetch origin\` then \`git checkout ${impl.branch || task.branch}\`.`,
+    `1. \`git switch --ignore-other-worktrees ${impl.branch || task.branch}\`. The branch exists only locally.`,
     '2. Fix each finding. If a finding is wrong, say so in your summary with the reason instead of changing code to satisfy it.',
     '3. Run every check listed above. All must pass.',
-    '4. Commit and push to the same branch.',
+    '4. Commit to the same branch, then run `git switch --detach`.',
     '5. Report as before: status, branch, summary, checks run, failure if any.',
   ].join('\n')
 }

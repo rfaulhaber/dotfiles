@@ -94,6 +94,27 @@ print "run stop makes deadline report passed"
 nu $script run stop
 assert equal (nu $script deadline | from json | get passed) true
 
+print "pr draft saves the PR text and moves the task to review"
+assert equal (nu $script pr drafts | from json) []
+nu $script pr draft T2 --branch overnight/T2-two --title "first title" --body "first body"
+nu $script pr draft T2 --branch overnight/T2-two --title "two" --body "line one\nline two"
+assert equal (nu $script pr drafts | from json) [
+  {id: "T2", branch: "overnight/T2-two", title: "two", body: "line one\nline two"}
+]
+let drafted = (open overnight-plan.toml | get task | where id == T2 | first)
+assert equal $drafted.state review
+assert ($drafted.notes | str contains "branch overnight/T2-two is ready to sign")
+
+print "pr draft fails for an unknown task or a missing branch, and saves nothing"
+assert not equal (nu $script pr draft T9 --branch b --title t | complete | get exit_code) 0
+assert not equal (nu $script pr draft T3 --title t | complete | get exit_code) 0
+assert equal (nu $script pr drafts | from json | get id) [T2]
+
+print "drafts survive a new run and a PR that could not be opened"
+nu $script run start --deadline $future
+assert not equal (nu $script pr open T2 | complete | get exit_code) 0
+assert equal (nu $script pr drafts | from json | get id) [T2]
+
 print "report append writes a timestamped line"
 nu $script report append "hello report"
 assert ((open --raw .claude/overnight/report.md) | str contains "hello report")

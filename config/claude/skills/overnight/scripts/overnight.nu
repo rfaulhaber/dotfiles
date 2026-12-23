@@ -5,7 +5,7 @@
 #   github  a task is an issue; its state is an `<prefix>:<state>` label and
 #           triage metadata lives in a marked comment on the issue
 #   file    a task is a row in a TOML plan file committed to the repo
-# Run state (deadline, attempt counters) and the report always live under
+# Run state (deadline, attempt counters), PR drafts and the report always live under
 # .claude/overnight/ so a backend swap never loses a night's bookkeeping.
 #
 # stdout carries data, JSON unless a command says otherwise; stderr carries
@@ -532,10 +532,42 @@ def "main mark" [id: any, state: string, --note: string, --pr: string] {
   }
 }
 
-# Open the PR for a finished branch and move the task to review.
+# ---- pull requests ---------------------------------------------------------
+
+def drafts-path [] { $STATE_DIR | path join drafts.json }
+
+def load-drafts [] {
+  if (drafts-path | path exists) { open (drafts-path) } else { [] }
+}
+
+def save-drafts [drafts: list] {
+  mkdir $STATE_DIR
+  $drafts | to json | save -f (drafts-path)
+}
+
+# Keep the PR text of a finished local branch and move the task to review. The
+# branch cannot be pushed until its commits are signed, which waits for morning.
+def "main pr draft" [id: any, --branch: string, --title: string, --body: string] {
+  let id = ($id | into string)
+  for f in [[branch $branch] [title $title]] {
+    if ($f.1 | default "" | is-empty) { error make {msg: $"--($f.0) is required"} }
+  }
+  main mark $id review --note $"branch ($branch) is ready to sign"
+  save-drafts (load-drafts | where id != $id | append {id: $id, branch: $branch, title: $title, body: ($body | default "")})
+}
+
+# Drafts whose PR has not been opened yet, as JSON.
+def "main pr drafts" [] { load-drafts | to json }
+
+# Open the PR for a pushed branch and move the task to review. Whatever is not
+# given comes from the task's draft, which is dropped once the PR exists.
 def "main pr open" [id: any, --branch: string, --title: string, --body: string] {
   let cfg = (load-config)
   let id = ($id | into string)
+  let draft = (load-drafts | where id == $id | get -o 0 | default {})
+  let branch = ($branch | default $draft.branch?)
+  let title = ($title | default $draft.title?)
+  let body = ($body | default $draft.body?)
   if ($cfg | get -o repo | default "" | is-empty) {
     error make {msg: "pr open needs repo = \"owner/name\" in .claude/overnight.toml"}
   }
@@ -549,6 +581,7 @@ def "main pr open" [id: any, --branch: string, --title: string, --body: string] 
     body: ($body | default "")
   })
   main mark $id review --pr $pr.html_url
+  save-drafts (load-drafts | where id != $id)
   {id: $id, pr: $pr.html_url, number: $pr.number} | to json
 }
 
