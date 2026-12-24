@@ -69,13 +69,25 @@
         # Clear of the router's weekly reboot, Mondays at 03:00, and after
         # atlas's run has started, since both share the house's uplink.
         schedule = "*-*-* 04:30:00";
+        # Wolf's per-profile app state, created by disko.
+        datasets = ["store/games/state"];
         exclude = let
-          heroic = "${config.modules.services.backup.stageRoot}/store/games/heroic";
+          stage = config.modules.services.backup.stageRoot;
+          heroic = "${stage}/store/games/heroic";
+          wolfApps = "${stage}/store/games/state/profile-data/*";
         in [
           # Only the Wine prefixes, where saves live. The games download
           # again from GOG.
           "${heroic}/*"
           "!${heroic}/Prefixes"
+
+          # Every emulator picks its own save directory, so Wolf's state is
+          # kept whole apart from what downloads again. Steam's saves are in
+          # Steam Cloud.
+          "${wolfApps}/WolfSteam"
+          "${wolfApps}/WolfHeroic/.config/heroic/tools"
+          "${wolfApps}/WolfHeroic/.local/share/umu"
+          "${wolfApps}/*/.cache"
         ];
       };
       sudo-rs.enable = true;
