@@ -38,7 +38,7 @@
   "gluetun": {
     "image": {
       "version": "latest",
-      "digest": "sha256:7d28cd3f322c4b67c8eec323f90a56b246bf1065fc134d9da772221fdd0e70ba"
+      "digest": "sha256:2af8d09b46f8b60437b67312a8509ab74d6a1afd71a460c896c19dc03208882d"
     }
   },
   "grafana": {
@@ -224,7 +224,7 @@
   "syncthing": {
     "image": {
       "version": "latest",
-      "digest": "sha256:f48292008d25ac2322d009866166d26ef0fcd3ae9a469ddb6c3b19f9bedd51dc"
+      "digest": "sha256:1c9a0bc82dcbdde972fa092718673f507c4bb9a23a584d14329333674b9f58a9"
     }
   },
   "tautulli": {
