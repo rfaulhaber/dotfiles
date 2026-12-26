@@ -2,13 +2,13 @@
   "bazarr": {
     "image": {
       "version": "latest",
-      "digest": "sha256:eadd15749fabef3d6a8e4c65488bf71ee4df82e16c8bc7a030abedb0078d3fdb"
+      "digest": "sha256:80949d78aac6b9b1fb7a242b480e74b0370a80be966fc14bdd2133ecd93098fa"
     }
   },
   "calibre": {
     "image": {
       "version": "latest",
-      "digest": "sha256:dc3f07af6c3e015b8e7a81355aa03de6c9041cd0d35548d123d454a8f9ac9d7a"
+      "digest": "sha256:b5fe87a9d43d88f309972ab1a45a963883405ab35913d1d80854aeeb210e41a6"
     }
   },
   "calibre-web-auto": {
@@ -25,8 +25,8 @@
   },
   "forgejo": {
     "image": {
-      "version": "17.0.4",
-      "digest": "sha256:e48e91547a2d7dcfc32e667d27a5b168e3e38d08e8d242dcfdc3d945d725ea66"
+      "version": "17.0.5",
+      "digest": "sha256:cc87192575a363d76959d00d45a59d6412e965b48f06d43dca326fbbfaa0a8c5"
     },
     "postgres": {
       "image": {
@@ -38,19 +38,19 @@
   "gluetun": {
     "image": {
       "version": "latest",
-      "digest": "sha256:d69507d3b378563ef33ac2c200241179f3d8566fc23548af3c41f60c4fc034a1"
+      "digest": "sha256:7d28cd3f322c4b67c8eec323f90a56b246bf1065fc134d9da772221fdd0e70ba"
     }
   },
   "grafana": {
     "image": {
-      "version": "13.4.0",
-      "digest": "sha256:0dcf4655bb133fe9f477dadc16c89b28d3da234b4598221ea693c391ac0d68b2"
+      "version": "13.4.1",
+      "digest": "sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7"
     }
   },
   "immich": {
     "image": {
       "version": "release",
-      "digest": "sha256:88829492f94adbfd74200408039fb0be870ebeff1c374976a55a8bfdc7f90ed0"
+      "digest": "sha256:f77527b0defb6cb2a031913d654664096258383d80888cae77c15661b9593907"
     },
     "postgres": {
       "image": {
@@ -61,20 +61,20 @@
     "redis": {
       "image": {
         "version": "9",
-        "digest": "sha256:1789cb9924bde095461d6d1f4543deefa5929aaff7808a86f4b8f0f275a60b91"
+        "digest": "sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d"
       }
     }
   },
   "job-ops": {
     "image": {
       "version": "latest",
-      "digest": "sha256:4e94e734b03030a6299b4562d9d52b21185d7e3b797342bb30926039dfc92ab1"
+      "digest": "sha256:00ab910fdbb90bc05c030100e1b594d27b6211615d6c52821d87221640bf61ae"
     }
   },
   "kept": {
     "image": {
-      "version": "1.9.11",
-      "digest": "sha256:26f839e4378d294eddd7486925b037c70bad41ae8925d326734f804bc4395a21"
+      "version": "1.9.12",
+      "digest": "sha256:58d1a007863bc1c87acdc7cab198d3ccd2d2c6507ee7ff405338ccf9a16e0054"
     }
   },
   "kitchenowl": {
@@ -104,7 +104,7 @@
   "miniflux": {
     "image": {
       "version": "latest",
-      "digest": "sha256:80e9be0525e4aa9f73af94eeead7aa95bbbde719539ca0622ff9c344c6c7e4bf"
+      "digest": "sha256:7dee4a95e5b8a954f95568d5ac9dac4571e7ff41a4432cbe9d59d5f8e4b0a58a"
     },
     "postgres": {
       "image": {
@@ -116,7 +116,7 @@
   "navidrome": {
     "image": {
       "version": "latest",
-      "digest": "sha256:9e53a54af883627d7c4ca54a7a11c804e4b89844544eb715656fa93badce0ce4"
+      "digest": "sha256:3df0fca81d2b81d3ccff31ab654dff091f87925aaf88ff1724fc4a6baed2e04f"
     }
   },
   "newt": {
@@ -128,13 +128,13 @@
   "nzbget": {
     "image": {
       "version": "latest",
-      "digest": "sha256:e9e77ee1f651ed67d1b05dac6dbbac0e07ef59d0fde0a18b82f11ca5475bcd47"
+      "digest": "sha256:481dd915f49ab3f83cc3b139d3b5f9e2464fcac0f20f82fe947263b73b0e9c97"
     }
   },
   "paperless": {
     "image": {
       "version": "latest",
-      "digest": "sha256:c73251886e7a45378371a3995a8dd29868e2e0473b02caf8c1da40f24df52628"
+      "digest": "sha256:51992fd0d2b070a52c55b389025ee13d80991f05828f3c07b360e15d6a58b517"
     },
     "postgres": {
       "image": {
@@ -164,13 +164,13 @@
   "prowlarr": {
     "image": {
       "version": "develop",
-      "digest": "sha256:05639b894bc17e270df15fbce5b70a4502ccf4afd72e0c000c72dbb57ae35c40"
+      "digest": "sha256:cd3767f6cae661fe37afca3d9b803b72a1eecd202dcd7186f4c0069fb578266a"
     }
   },
   "radarr": {
     "image": {
       "version": "latest",
-      "digest": "sha256:07d984c203ea7f124d7382cf8155b3a84737f2d7877447259c9d20b69702d994"
+      "digest": "sha256:70ac2568d013c5dbdd19c4d44096aa21bf6bd4f72df1c0acbb5a032074b3ca3d"
     }
   },
   "recyclarr": {
@@ -182,7 +182,7 @@
   "requestrr": {
     "image": {
       "version": "latest",
-      "digest": "sha256:79961331e1131bcd3c1cdbf6f0187485407f2423bf4eeafc94b5b1aad6c57686"
+      "digest": "sha256:6f6cf73de67c9c98c4731929dcc45da57b29dbe9a9d0ae31379f370c20b3856f"
     }
   },
   "seerr": {
@@ -200,7 +200,7 @@
   "shelfmark": {
     "image": {
       "version": "latest",
-      "digest": "sha256:651adb415c529b5e0764522a28fcae0f1a4f41c1ae3ef7df1052a97b9762a733"
+      "digest": "sha256:6dfa08d02fa72876f3420d39ab482dbe9613a09998d00048dd9ae26b5a297267"
     }
   },
   "slskd": {
@@ -212,13 +212,13 @@
   "sonarr": {
     "image": {
       "version": "latest",
-      "digest": "sha256:cc6192b35a9e29b784f7ea5f5d0aed048efbecc31289283c502814c51cb56ec7"
+      "digest": "sha256:d6bac2bcea29983e4588289bfcea8264639a7f2fce5d2a71af2c4283c15e9293"
     }
   },
   "soularr": {
     "image": {
       "version": "latest",
-      "digest": "sha256:61ee506de5fb1447f3abd4a5a47e2537fad152ddf8c7e0392a36ef00b4f1c3d9"
+      "digest": "sha256:3f8d2a48b3334983c28d86c05d9fb790a96b8987732e33e7258b9b6ffa400e02"
     }
   },
   "syncthing": {
@@ -236,7 +236,7 @@
   "transmission": {
     "image": {
       "version": "latest",
-      "digest": "sha256:1e4550fd5a2ad828a77b80f7ebdebf1d28d1b442f6047a9dd4c307e4a3666a2a"
+      "digest": "sha256:4b6f09cc5c6664182f957b8fa2096e80e56f53cc9fde2da6ea2ea10a848fd582"
     }
   },
   "vikunja": {
@@ -248,7 +248,7 @@
   "sure": {
     "image": {
       "version": "latest",
-      "digest": "sha256:b31dd0adc26ff70591ad11f7e1d87c2af587119377df65825704cb4ba7cec145"
+      "digest": "sha256:72f3888a172869da085f498ee1c0b1a86b5a7d580d4021f17801f93fc5c1b863"
     },
     "postgres": {
       "image": {

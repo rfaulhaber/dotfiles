@@ -19,19 +19,19 @@
     "images": {
       "dashboard": {
         "version": "latest",
-        "digest": "sha256:ce099074c41c54e79bb60f46f34f711c588cabf42f8b56b3e10b5e8f38826319"
+        "digest": "sha256:45b05550f40e9c77843fd5c9d17f33a64274f0e89072296a078b9ebb6655b26c"
       },
       "signal": {
         "version": "latest",
-        "digest": "sha256:96d6c82ef08e81304a741bceae9e6fbe6d15d4f0b42bbbfa1ab6864e03318a9b"
+        "digest": "sha256:9c405b7b9b13f150da2835a16460f6fc4ee84654a242e330f46e3afa2862eaa9"
       },
       "relay": {
         "version": "latest",
-        "digest": "sha256:c10728680e58e79ca57bfb3d9f30dd1995221c5d18c23e787813b7f9959eba29"
+        "digest": "sha256:cf8a3c4a1ea4a83b98385cfccd4fc1cbbc814cb2580e8efbcc95cadf1067578b"
       },
       "management": {
         "version": "latest",
-        "digest": "sha256:92955dfa85719fe2b27ca714a1c1c41b383b043ee07ee178aa9806ac243208f2"
+        "digest": "sha256:a80d8204c3cf7ce627898724e7acee6afff9a420a45fd335e1399d90f0c5d987"
       },
       "coturn": {
         "version": "latest",
@@ -41,8 +41,8 @@
   },
   "pocket-id": {
     "image": {
-      "version": "v3.3.0",
-      "digest": "sha256:61e663242502fd0db1207219b3837ac08e6cfa3b82c5391b22852a5fd758aa75"
+      "version": "v3.4.0",
+      "digest": "sha256:a8ea109244b62dec1384f70715ba6a9b1a3a155f86c6bcf8792a08915f85611d"
     }
   },
   "podman-exporter": {
@@ -59,8 +59,8 @@
   },
   "ntfy": {
     "image": {
-      "version": "v2.38.4",
-      "digest": "sha256:921f9adcb8687d2e72904519b572f7dafdcba51fc37984d0df5466c88ec15559"
+      "version": "v2.39.0",
+      "digest": "sha256:0d9454429e6ae94723076da75068319e9ad6a9a0d1a4cf73004ba9f21a48e16d"
     }
   }
 }
