@@ -56,12 +56,31 @@ jobs:
       # HOST via env rather than inline interpolation: matrix values come
       # from hosts.json, and quoting through the environment keeps repo
       # content out of shell syntax entirely.
+      #
+      # --keep-going reports every independent failure in one run, and still
+      # caches everything that doesn't depend on one. `shell: bash` supplies
+      # the pipefail that keeps tee from masking a failed build.
       - name: Build ${{ matrix.host }}
+        id: build
+        shell: bash
         env:
           HOST: ${{ matrix.host }}
         run: |
           nix build ".#nixosConfigurations.${HOST}.config.system.build.toplevel" \
-            --no-link --print-build-logs
+            --no-link --keep-going --print-build-logs 2>&1 | tee build.log
+
+      # --keep-going scatters the failures through the log, so gather them on
+      # the run's summary page.
+      - name: Summarize failures
+        if: failure() && steps.build.outcome == 'failure'
+        shell: bash
+        env:
+          HOST: ${{ matrix.host }}
+        run: |
+          {
+            echo "# ${HOST}"
+            nu .github/scripts/build-failures.nu build.log --markdown
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # eos only builds when its system is missing from vulcan's eos cache, since
   # a full build takes most of an hour and most pushes leave eos untouched.

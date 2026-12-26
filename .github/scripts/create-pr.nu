@@ -5,6 +5,37 @@
 # responsible for committing and pushing the branch; this script only calls
 # the GitHub API, then closes the older bump PRs the new one supersedes.
 
+use build-failures.nu [render-failure]
+
+# GitHub rejects a PR body over 65536 characters, which would leave the pushed
+# branch without a PR. Past this many, failures are listed without their logs.
+const max_failure_logs = 40000
+
+# Hosts share most of their closure, so one broken package tends to fail on
+# several of them: list each once, with the hosts it breaks.
+def failures-section [build_results: list<any>]: nothing -> string {
+    let failures = ($build_results
+        | each {|b| $b.failures | insert host $b.host }
+        | flatten)
+
+    if ($failures | is-empty) { return "No build failures." }
+
+    $failures
+    | uniq-by key
+    | reduce --fold { size: 0, parts: [] } {|f, acc|
+        let hosts = ($failures | where key == $f.key | get host | str join ", ")
+        let full = (render-failure $f $" on ($hosts)")
+        let size = $acc.size + ($full | str length)
+        if $size <= $max_failure_logs {
+            { size: $size, parts: ($acc.parts | append $full) }
+        } else {
+            { size: $acc.size, parts: ($acc.parts | append $"**($f.name)** on ($hosts): see the job log") }
+        }
+    }
+    | get parts
+    | str join "\n\n"
+}
+
 def main [branch_name: string, date_str: string] {
     let report = open build-report.json
 
@@ -22,13 +53,7 @@ def main [branch_name: string, date_str: string] {
     let build_rows = ($report.build_results | each {|b|
         let icon = if $b.status == "success" { "✅" } else { "❌" }
         let elapsed = ($b.elapsed | into duration --unit sec)
-        # Four-backtick fence: the body is a raw nix build tail, and a log line
-        # containing a triple backtick would otherwise close the fence early
-        # and mangle every row after it.
-        let detail = if $b.status == "failed" {
-            $"\n<details><summary>Error</summary>\n\n````\n($b.error)\n````\n</details>"
-        } else { "" }
-        $"| ($icon) ($b.host) | ($b.status) | ($elapsed) |($detail)"
+        $"| ($icon) ($b.host) | ($b.status) | ($elapsed) |"
     } | str join "\n")
 
     let builds_section = $"| Host | Status | Time |\n| --- | --- | --- |\n($build_rows)"
@@ -50,7 +75,7 @@ def main [branch_name: string, date_str: string] {
             } else {
                 $hosts | str join ", "
             }
-            # Four-backtick fence for the same reason as the error details.
+            # Four-backtick fence for the same reason as in render-failure.
             $"**($attribution)**\n\n````\n($w)\n````"
         } | str join "\n\n")
     }
@@ -62,6 +87,10 @@ def main [branch_name: string, date_str: string] {
 ## Build Results
 
 ($builds_section)
+
+## Build Failures
+
+(failures-section $report.build_results)
 
 ## Evaluation Warnings
 

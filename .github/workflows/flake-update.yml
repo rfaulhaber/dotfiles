@@ -107,13 +107,17 @@ jobs:
       # green no matter what nix did. Only the explicit bash form gets
       # `-e -o pipefail`.
       #
-      # tee only exists to leave a copy for the error tail — the live stream
+      # --keep-going builds everything that doesn't depend on a failure, so
+      # one run reports every independent breakage in the bump rather than
+      # whichever package happened to fail first.
+      #
+      # tee only exists to leave a copy for the failure report — the live stream
       # the Actions UI shows is the step's own stdout, which the runner
       # captures either way. The copy lands in the runner's RuntimeDirectory
       # under /run (tmpfs), so a pathological log costs memory on a host
       # whose /run also holds the runner's live state. Capping it via
       # process substitution was tried and rejected: tee does not wait for
-      # the substituted process, so the tail could still be short when the
+      # the substituted process, so the copy could still be short when the
       # next step reads it. A job failure is a better outcome than a
       # truncated report written by a race.
       - name: Build ${{ matrix.host }}
@@ -125,7 +129,7 @@ jobs:
           start=$(date +%s)
           status=success
           nix build ".#nixosConfigurations.${HOST}.config.system.build.toplevel" \
-            --no-link --print-build-logs 2>&1 | tee build.log || status=failed
+            --no-link --keep-going --print-build-logs 2>&1 | tee build.log || status=failed
           {
             echo "status=${status}"
             echo "elapsed=$(( $(date +%s) - start ))"
@@ -146,13 +150,21 @@ jobs:
           # host with no verdict is a failed host, not a blank row.
           let status = if ($env.STATUS | is-empty) { "failed" } else { $env.STATUS }
           let elapsed = if ($env.ELAPSED | is-empty) { 0 } else { $env.ELAPSED | into int }
-          # --print-build-logs output reaches hundreds of megabytes, so tail
-          # the file rather than reading it into memory.
-          let error = if $status == "failed" and ("build.log" | path exists) {
-              ^tail -n 20 build.log | str trim
-          } else { "" }
-          # Eval-time warnings for the PR body — grep instead of loading the
-          # log for the same reason tail is. The trace:/evaluation warning:
+          let found = if $status == "failed" and ("build.log" | path exists) {
+              ^nu .github/scripts/build-failures.nu build.log | from json
+          } else { [] }
+          # Without a verdict the build was cut short, so whatever it logged
+          # may not be every failure.
+          let failures = if ($env.STATUS | is-empty) {
+              $found | append {
+                  name: $"($env.HOST) build did not finish"
+                  key: $"unfinished-($env.HOST)"
+                  message: "The build was canceled or timed out, so there may be more failures than are listed here."
+              }
+          } else { $found }
+          # Eval-time warnings for the PR body. --print-build-logs output
+          # reaches hundreds of megabytes, so grep the file rather than
+          # reading it into memory. The trace:/evaluation warning:
           # prefixes are what lib.warn and the module system emit during
           # evaluation; bare `warning:` lines are nix CLI chatter about
           # substituters and the like, which a bump PR cannot act on.
@@ -165,7 +177,7 @@ jobs:
                 | uniq
           } else { [] }
 
-          { host: $env.HOST, status: $status, elapsed: $elapsed, error: $error, warnings: $warnings }
+          { host: $env.HOST, status: $status, elapsed: $elapsed, failures: $failures, warnings: $warnings }
             | to json
             | save -f $"build-report-($env.HOST).json"
 
