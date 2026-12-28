@@ -15,7 +15,6 @@
     ./mcp
     ./nushell
     ./nvtop
-    ./openchamber
     ./opencode
     ./pi
     ./project-notes

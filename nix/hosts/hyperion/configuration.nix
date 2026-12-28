@@ -131,10 +131,6 @@
       heroic.enable = true;
       nvtop.enable = true;
       gh.enable = true;
-      openchamber = {
-        desktop.enable = true;
-        cli.enable = true;
-      };
       opencode = {
         enable = true;
         openrouterApiKeySecret = "openrouter-opencode-api-key";
@@ -255,21 +251,6 @@
         endpoint = "america3.vpn.airdns.org:1637";
       };
       keystats.enable = true;
-      llama-server = {
-        enable = true;
-        gpu = "nvidia";
-        # The RTX 4080 is Ada (sm_89); the default set compiles every
-        # architecture the toolkit supports.
-        cudaCapabilities = ["8.9"];
-        dataDir = "/bulk/llm";
-        dataset = "bulk/llm";
-        agents = {
-          opencode = true;
-          pi = true;
-          llm = true;
-        };
-        models = import ./models.nix;
-      };
     };
     # No OCI services run here; registryAuth alone gives interactive
     # podman/skopeo credentials for the forgejo registry. The auth file is

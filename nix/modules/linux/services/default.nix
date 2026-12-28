@@ -12,12 +12,10 @@
     ./hardware
     ./keepalived
     ./keystats
-    ./llama-server
     ./netbird
     ./nfs
     ./nix-cache
     ./observability-agent
-    ./ollama
     ./printing
     ./remote-builder
     ./samba
