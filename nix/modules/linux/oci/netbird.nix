@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.netbird;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -125,6 +126,25 @@ with lib; let
       };
     };
   };
+
+  # The image runs as nobody:nogroup, so the rendered config has to belong to
+  # that uid to be readable inside the container.
+  coturnUid = 65534;
+
+  # coturn shares the host's network namespace, so relayed traffic can reach
+  # the podman networks and the netbird overlay unless those are refused.
+  coturnDeniedPeers = [
+    "0.0.0.0-0.255.255.255"
+    "10.0.0.0-10.255.255.255"
+    "100.64.0.0-100.127.255.255"
+    "127.0.0.0-127.255.255.255"
+    "169.254.0.0-169.254.255.255"
+    "172.16.0.0-172.31.255.255"
+    "192.168.0.0-192.168.255.255"
+    "::1"
+    "fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+    "fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+  ];
 in {
   options.modules.linux.oci.services.netbird = {
     enable = mkEnableOption "NetBird self-hosted stack (dashboard, signal, relay, management, coturn)";
@@ -184,11 +204,6 @@ in {
         description = "STUN/TURN listener port (coturn, host network).";
         type = types.port;
         default = 3478;
-      };
-      stunTls = mkOption {
-        description = "STUN/TURN TLS listener port (coturn, host network).";
-        type = types.port;
-        default = 5349;
       };
     };
 
@@ -271,22 +286,25 @@ in {
     sops.templates."netbird-management".content = builtins.toJSON managementConfig;
 
     # -- turnserver.conf template (one secret: user password) --
-    sops.templates."netbird-turnserver".content = ''
-      listening-port=${toString cfg.ports.stun}
-      tls-listening-port=${toString cfg.ports.stunTls}
-      min-port=${toString cfg.coturn.minPort}
-      max-port=${toString cfg.coturn.maxPort}
-      fingerprint
-      lt-cred-mech
-      user=self:${config.sops.placeholder."netbird/turn-password"}
-      realm=${cfg.coturn.realm}
-      cert=/etc/coturn/certs/cert.pem
-      pkey=/etc/coturn/private/privkey.pem
-      log-file=stdout
-      no-software-attribute
-      no-cli
-      pidfile="/var/tmp/turnserver.pid"
-    '';
+    sops.templates."netbird-turnserver" = {
+      uid = coturnUid;
+      gid = coturnUid;
+      content = ''
+        listening-port=${toString cfg.ports.stun}
+        min-port=${toString cfg.coturn.minPort}
+        max-port=${toString cfg.coturn.maxPort}
+        fingerprint
+        lt-cred-mech
+        user=self:${config.sops.placeholder."netbird/turn-password"}
+        realm=${cfg.coturn.realm}
+        no-tls
+        log-file=stdout
+        no-software-attribute
+        no-tcp-relay
+        ${concatMapStringsSep "\n" (range: "denied-peer-ip=${range}") coturnDeniedPeers}
+        pidfile="/var/tmp/turnserver.pid"
+      '';
+    };
 
     # -- Dashboard auth env template (secrets as KEY=VALUE) --
     sops.templates."netbird-dashboard-env".content = ''
@@ -421,7 +439,16 @@ in {
       # Coturn runs on the host network (needs direct UDP access)
       "netbird-coturn" = {
         image = imageLib.renderImage cfg.images.coturn;
-        cmd = ["-c" "/etc/turnserver.conf"];
+        user = "${toString coturnUid}:${toString coturnUid}";
+        # coturn only warns when it can't read its config, then runs with
+        # defaults that let anyone relay. Requiring credentials here as well
+        # makes that case refuse every client instead.
+        cmd = [
+          "-c"
+          "/etc/turnserver.conf"
+          "--lt-cred-mech"
+          "--realm=${cfg.coturn.realm}"
+        ];
         volumes = [
           "${config.sops.templates."netbird-turnserver".path}:/etc/turnserver.conf:ro"
         ];
@@ -493,6 +520,7 @@ in {
 
       # Coturn uses host networking — no podman network deps
       "podman-netbird-coturn" = {
+        restartTriggers = [config.sops.templates."netbird-turnserver".content];
         # See mkServiceConfig in default.nix: keep retrying through transient
         # startup failures rather than latching to the start-limit.
         startLimitIntervalSec = mkOverride 90 0;
@@ -511,10 +539,7 @@ in {
         cfg.ports.relay
         cfg.ports.management
       ];
-      allowedUDPPorts = [
-        cfg.ports.stun
-        cfg.ports.stunTls
-      ];
+      allowedUDPPorts = [cfg.ports.stun];
       allowedUDPPortRanges = [
         {
           from = cfg.coturn.minPort;
