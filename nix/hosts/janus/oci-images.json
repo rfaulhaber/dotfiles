@@ -2,8 +2,8 @@
   "pangolin": {
     "images": {
       "pangolin": {
-        "version": "1.28.3",
-        "digest": "sha256:4c584321065bf8b3be177a30592f91e28e088c50ea5b2e3649438c463a13edc3"
+        "version": "1.29.0",
+        "digest": "sha256:2fab62ff84532d3fbab30e0842225eff35abdd70eb274c13e8648fc9d8674640"
       },
       "gerbil": {
         "version": "latest",
@@ -23,15 +23,15 @@
       },
       "signal": {
         "version": "latest",
-        "digest": "sha256:9c405b7b9b13f150da2835a16460f6fc4ee84654a242e330f46e3afa2862eaa9"
+        "digest": "sha256:3ea8739dc2c0de8a6b00968d3c40795e5251afa97192a70079dc7e775d090ee8"
       },
       "relay": {
         "version": "latest",
-        "digest": "sha256:cf8a3c4a1ea4a83b98385cfccd4fc1cbbc814cb2580e8efbcc95cadf1067578b"
+        "digest": "sha256:f97bb060b062977c20259df7139a4c5a561c17de35e6ebbc43aa5d8d09dffc16"
       },
       "management": {
         "version": "latest",
-        "digest": "sha256:a80d8204c3cf7ce627898724e7acee6afff9a420a45fd335e1399d90f0c5d987"
+        "digest": "sha256:08eebbd2de1059559e44c40c90fb5e47e381cd8b3eb6167854a5b82d164f8874"
       },
       "coturn": {
         "version": "latest",
@@ -41,8 +41,8 @@
   },
   "pocket-id": {
     "image": {
-      "version": "v3.4.0",
-      "digest": "sha256:a8ea109244b62dec1384f70715ba6a9b1a3a155f86c6bcf8792a08915f85611d"
+      "version": "v3.5.0",
+      "digest": "sha256:020da8d8b8c851c068fde0aa57940dd4cf85570d0970288fe6b838870b54b72b"
     }
   },
   "podman-exporter": {
@@ -59,8 +59,8 @@
   },
   "ntfy": {
     "image": {
-      "version": "v2.39.0",
-      "digest": "sha256:0d9454429e6ae94723076da75068319e9ad6a9a0d1a4cf73004ba9f21a48e16d"
+      "version": "v2.40.0",
+      "digest": "sha256:d8d5029228fea8cbb61feb0b1e1cc83d4efbf883912adf2c89faeb76cc8ea757"
     }
   }
 }
