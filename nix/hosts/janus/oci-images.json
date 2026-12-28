@@ -2,8 +2,8 @@
   "pangolin": {
     "images": {
       "pangolin": {
-        "version": "1.29.0",
-        "digest": "sha256:2fab62ff84532d3fbab30e0842225eff35abdd70eb274c13e8648fc9d8674640"
+        "version": "1.28.3",
+        "digest": "sha256:4c584321065bf8b3be177a30592f91e28e088c50ea5b2e3649438c463a13edc3"
       },
       "gerbil": {
         "version": "latest",
