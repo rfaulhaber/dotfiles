@@ -216,7 +216,6 @@ in {
     ./newt.nix
     ./ntfy.nix
     ./nzbget.nix
-    ./open-webui.nix
     ./pangolin.nix
     ./paperless.nix
     ./pihole.nix

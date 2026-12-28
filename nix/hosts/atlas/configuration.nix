@@ -116,16 +116,6 @@
             # Transit only: whatever lands here is imported and deleted.
             backup = false;
           };
-          # Ollama blob store from when vulcan served models; not exported
-          # or mounted anywhere now. Blobs are multi-GB sequential files,
-          # hence the large recordsize.
-          "data/llm/models" = {
-            properties = {
-              mountpoint = "/data/llm/models";
-              recordsize = "1M";
-            };
-            backup = false;
-          };
           # GrapheneOS WebDAV backup target, declared host-level (not via a
           # service module) so it survives swapping out the file server
           # that fronts it. Blobs are ~1MB client-side-encrypted chunks,
@@ -218,10 +208,10 @@
         enable = true;
         interface = "eno2";
         # root_squash on purpose: everything on vulcan writes as uid 1000
-        # (jellyfin/plex) or 994 (ollama), never root — verified against
-        # on-disk ownership 2026-08. vulcan's CI trust domain reaches host
-        # root there; squashing keeps a rogue job from writing as root
-        # into these datasets.
+        # (jellyfin/plex), never root — verified against on-disk ownership
+        # 2026-08. vulcan's CI trust domain reaches host root there;
+        # squashing keeps a rogue job from writing as root into these
+        # datasets.
         exports = {
           movies = {
             path = "/data/movies";
