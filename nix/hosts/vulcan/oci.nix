@@ -125,10 +125,12 @@
         };
       };
 
-      # Fronts wolf's unauthenticated root-equivalent socket, so it stays
-      # loopback-only; reach it with: ssh -L 8080:127.0.0.1:8080 vulcan
+      # Off because it has no login and fronts wolf's root-equivalent socket.
+      # Binding its port to loopback does not contain it: every container on
+      # its network reaches it directly, and CI jobs share the host's loopback.
+      # Approve new Moonlight devices with: ssh -t vulcan sudo wolf-pair
       wolf-den = {
-        enable = true;
+        enable = false;
         baseDir = "/zroot/apps/wolf-den";
       };
     };

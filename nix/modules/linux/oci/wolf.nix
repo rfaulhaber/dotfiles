@@ -4,11 +4,20 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.wolf;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
   appCatalog = import ./wolf-apps.nix;
+  wolf-pair = lib.my.writeNushellScriptBin pkgs "wolf-pair" (
+    # The script itself resolves curl from PATH, so it runs and debugs
+    # unchanged from bin/.
+    ''
+      $env.PATH = ($env.PATH | prepend "${pkgs.curl}/bin")
+    ''
+    + builtins.readFile "${config.dotfiles.binDir}/wolf-pair.nu"
+  );
   templateCacheFile = "${cfg.baseDir}/nix-baseline-template.json";
   # Wire shape of Wolf's profile API: pin is a per-digit short array, keys
   # are snake_case. Rendered to JSON and handed to the sync script by path.
@@ -302,6 +311,8 @@ in {
       ]
     );
 
+    environment.systemPackages = [wolf-pair];
+
     boot.kernelModules = ["uinput" "uhid"];
 
     # Podman refuses to start a container whose bind-mount source is missing
@@ -404,12 +415,13 @@ in {
       # Wolf is stopped while ExecStartPre runs, so nothing races the
       # rewrite. The script always exits 0.
       (mkIf (cfg.sessionEnv != {}) {
-        preStart = mkAfter (let
-          patchScript =
-            lib.my.writeNushellScriptBin pkgs "wolf-session-env"
-            (builtins.readFile ./wolf-session-env.nu);
-          specFile = pkgs.writeText "wolf-session-env.json" (builtins.toJSON cfg.sessionEnv);
-        in "${patchScript}/bin/wolf-session-env --config ${cfg.baseDir}/config.toml --template-cache-file ${templateCacheFile} --spec ${specFile}");
+        preStart =
+          mkAfter (let
+            patchScript =
+              lib.my.writeNushellScriptBin pkgs "wolf-session-env"
+              (builtins.readFile ./wolf-session-env.nu);
+            specFile = pkgs.writeText "wolf-session-env.json" (builtins.toJSON cfg.sessionEnv);
+          in "${patchScript}/bin/wolf-session-env --config ${cfg.baseDir}/config.toml --template-cache-file ${templateCacheFile} --spec ${specFile}");
       })
     ];
 

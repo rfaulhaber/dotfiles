@@ -5,7 +5,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.desktop.environment.niri;
   colors = config.modules.themes.colors;
   # The host must wire inputs.niri.overlays.default into nixpkgs.overlays
@@ -19,6 +20,10 @@ in {
     ../../awww
     ../../wayland
     inputs.niri-flake.nixosModules.niri
+    # On by default in niri-flake, on every host that imports this and not only
+    # those running niri: it would trust a personal cachix cache to supply any
+    # store path. pkgs.niri does not come from there.
+    {niri-flake.cache.enable = false;}
   ];
 
   options.modules.desktop.environment.niri = {

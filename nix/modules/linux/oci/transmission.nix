@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.transmission;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -32,9 +33,9 @@ with lib; let
       "watch-dir-enabled" = cfg.watchDirEnabled;
       "rpc-port" = cfg.rpcPort;
       "rpc-url" = cfg.rpcUrl;
-      # rpc-username is injected by linuxserver/transmission's init script
-      # from the TRANSMISSION_USER env var on first start, so we leave it
-      # out of settings.json — keeps the username out of the nix store.
+      # linuxserver/transmission's init script writes rpc-username and
+      # rpc-password from USER and PASS on every start, so they stay out of
+      # settings.json and the nix store.
       "queue-stalled-enabled" = cfg.queueStalledEnabled;
       "queue-stalled-minutes" = cfg.queueStalledMinutes;
       "download-queue-enabled" = cfg.downloadQueueEnabled;
@@ -316,10 +317,11 @@ in {
         "transmission/username" = {};
       };
 
+      # The image turns RPC authentication off unless both USER and PASS are
+      # set, and it reads no other names for them.
       templates."transmission-env".content = ''
         USER=${config.sops.placeholder."transmission/username"}
-        TRANSMISSION_USER=${config.sops.placeholder."transmission/username"}
-        TRANSMISSION_PASS=${config.sops.placeholder."transmission/password"}
+        PASS=${config.sops.placeholder."transmission/password"}
       '';
     };
 
