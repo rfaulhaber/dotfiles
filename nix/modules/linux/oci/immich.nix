@@ -143,11 +143,10 @@ in {
 
       url = mkOption {
         description = ''
-          External MACHINE_LEARNING_URL to delegate to (e.g. another host
-          running an immich-machine-learning container). When non-null,
-          immich-server uses this URL for ML calls. When null, immich-server
-          uses its default (http://immich_machine_learning:3003), which only
-          works when machineLearning.enable = true.
+          URL of an immich-machine-learning container to delegate to, e.g. on
+          another host. When non-null it overrides the URL saved in Immich's
+          database and locks that field in the admin settings. When null, the
+          saved setting applies.
         '';
         type = types.nullOr types.str;
         default = null;
@@ -277,7 +276,7 @@ in {
             dbEnv
             // redisEnv
             // optionalAttrs (cfg.machineLearning.url != null) {
-              "MACHINE_LEARNING_URL" = cfg.machineLearning.url;
+              "IMMICH_CONFIG_MACHINE_LEARNING_URLS" = cfg.machineLearning.url;
             };
           environmentFiles = [config.sops.templates."immich-db-env".path];
           volumes = [
