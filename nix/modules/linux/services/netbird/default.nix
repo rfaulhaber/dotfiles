@@ -123,10 +123,12 @@ in {
       };
     };
 
-    # The exchange rekeys over UDP 51833 on the NetBird interface. NetBird's
-    # own ACL rules don't override nixos-fw, which only trusts lo; without
-    # this, permissive mode silently stays on classic WireGuard. If the port is
-    # taken netbird picks another one, which this rule won't cover.
+    # The exchange rekeys over UDP 51833 on the NetBird interface. NetBird
+    # accepts that interface ahead of nixos-fw and filters it with its own
+    # policies, so this rule only counts if NetBird's firewall is turned off;
+    # permissive mode would then silently stay on classic WireGuard without
+    # it. If the port is taken netbird picks another one, which this rule
+    # won't cover.
     networking.firewall.interfaces.${config.services.netbird.clients.default.interface}.allowedUDPPorts =
       optional (cfg.postQuantum != "off") 51833;
 
