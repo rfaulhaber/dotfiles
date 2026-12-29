@@ -8,13 +8,13 @@
   "plex": {
     "image": {
       "version": "latest",
-      "digest": "sha256:67a0607a3f48c68bc88d6be7973b23cda4ee83abea72b62e9a234c9e14d6b0df"
+      "digest": "sha256:61b02a5581f539c418fd3aea890852ca35609ca8f47dba84283586cc168a1292"
     }
   },
   "jellyfin": {
     "image": {
       "version": "latest",
-      "digest": "sha256:fde80fd0b765cc26d60ae1d61ad33c486c04c76a2f1bce0eb9abacd1febf4448"
+      "digest": "sha256:934dee66596a9e6c81ea838cb9c436ca22f6fa34642c2b87ca1b36c8e975e924"
     }
   },
   "newt": {
