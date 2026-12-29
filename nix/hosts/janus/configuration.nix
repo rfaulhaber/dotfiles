@@ -98,9 +98,21 @@ in {
 
     # Expose the metrics exporters only over the netbird overlay; ens3 is
     # public, so we deliberately don't toggle `openFirewall` on the agent.
-    firewall.interfaces.wt0.allowedTCPPorts = [
-      9100 # node_exporter
-      9882 # podman-exporter
-    ];
+    firewall = {
+      interfaces.wt0.allowedTCPPorts = [
+        9100 # node_exporter
+        9882 # podman-exporter
+      ];
+      # Containers leave through wt0 with janus's own overlay address, so
+      # NetBird's policies grant them whatever janus itself may reach. Only
+      # new connections are dropped: podman-exporter still has to answer
+      # atlas. A reload doesn't flush FORWARD, hence the matching delete.
+      extraCommands = ''
+        ip46tables -I FORWARD -i podman+ -o wt0 -m conntrack --ctstate NEW -j DROP
+      '';
+      extraStopCommands = ''
+        ip46tables -D FORWARD -i podman+ -o wt0 -m conntrack --ctstate NEW -j DROP 2>/dev/null || true
+      '';
+    };
   };
 }
