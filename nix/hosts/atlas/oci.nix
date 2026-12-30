@@ -657,12 +657,15 @@
               ];
             }
             {
-              # modules.services.scheduled-reboot publishes these metrics.
+              # modules.services.scheduled-reboot publishes these metrics. A
+              # single failed scrape marks a series stale, which would resolve a
+              # notice only to send it again an hour later, so each rule looks
+              # back over the last few scrapes.
               name = "reboots";
               rules = [
                 {
                   alert = "RebootDue";
-                  expr = ''scheduled_reboot_due{mode="manual"} == 1'';
+                  expr = ''last_over_time(scheduled_reboot_due{mode="manual"}[15m]) == 1'';
                   for = "1h";
                   labels.severity = "notice";
                   annotations.summary = "{{ $labels.host }} needs a reboot";
@@ -671,19 +674,28 @@
                   alert = "RebootOverdue";
                   # A host on a schedule skips its slot while busy, so only
                   # a run of skipped slots is news.
-                  expr = ''time() - scheduled_reboot_due_since_timestamp_seconds{mode="automatic"} > 14 * 86400'';
+                  expr = ''time() - last_over_time(scheduled_reboot_due_since_timestamp_seconds{mode="automatic"}[15m]) > 14 * 86400'';
                   for = "1h";
                   labels.severity = "notice";
-                  annotations.summary = "{{ $labels.host }} has needed a reboot for two weeks but keeps skipping it";
+                  annotations.summary = "{{ $labels.host }} has needed a reboot for two weeks; it is skipping its slot or coming back on its old kernel";
                 }
                 {
                   alert = "RebootCheckStopped";
                   # node_exporter goes on publishing a stale file, so only
                   # its age shows that nothing is writing it.
-                  expr = ''time() - node_textfile_mtime_seconds{file=~".*/scheduled_reboot.prom"} > 86400'';
+                  expr = ''time() - last_over_time(node_textfile_mtime_seconds{file=~".*/scheduled_reboot.prom"}[15m]) > 86400'';
                   for = "1h";
                   labels.severity = "notice";
                   annotations.summary = "{{ $labels.host }} has stopped checking whether it needs a reboot";
+                }
+                {
+                  alert = "RebootCheckMissing";
+                  # Every host in the node job publishes the file, and
+                  # RebootCheckStopped only sees one that exists.
+                  expr = ''max_over_time(up{job="node"}[15m]) == 1 unless on (host) last_over_time(node_textfile_mtime_seconds{file=~".*/scheduled_reboot.prom"}[15m])'';
+                  for = "1d";
+                  labels.severity = "notice";
+                  annotations.summary = "{{ $labels.host }} isn't reporting whether it needs a reboot";
                 }
               ];
             }

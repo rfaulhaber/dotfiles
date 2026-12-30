@@ -52,3 +52,51 @@ tests:
         alertname: RebootCheckStopped
         exp_alerts:
           - exp_labels: {host: pallas, file: /var/lib/scheduled-reboot/metrics/scheduled_reboot.prom, severity: notice}
+
+  - name: reboot due through failed scrapes
+    interval: 5m
+    input_series:
+      # pallas's scrapes fail at 95m and 100m, and it is rebooted before 130m.
+      - series: scheduled_reboot_due{host="pallas", mode="manual"}
+        values: 1+0x18 stale stale 1+0x4 0+0x4
+      - series: scheduled_reboot_due{host="hecate", mode="manual"}
+        values: 0+0x30
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: RebootDue
+        exp_alerts:
+          - exp_labels: {host: pallas, mode: manual, severity: notice}
+      - eval_time: 95m
+        alertname: RebootDue
+        exp_alerts:
+          - exp_labels: {host: pallas, mode: manual, severity: notice}
+      - eval_time: 100m
+        alertname: RebootDue
+        exp_alerts:
+          - exp_labels: {host: pallas, mode: manual, severity: notice}
+      - eval_time: 105m
+        alertname: RebootDue
+        exp_alerts:
+          - exp_labels: {host: pallas, mode: manual, severity: notice}
+      - eval_time: 125m
+        alertname: RebootDue
+        exp_alerts:
+          - exp_labels: {host: pallas, mode: manual, severity: notice}
+      - {eval_time: 130m, alertname: RebootDue}
+
+  # A host that publishes no file has nothing for RebootCheckStopped to age.
+  - name: reboot check missing
+    interval: 5m
+    input_series:
+      - series: up{job="node", host="pallas"}
+        values: 1+0x312
+      - series: up{job="node", host="hecate"}
+        values: 1+0x312
+      - series: node_textfile_mtime_seconds{host="hecate", file="/var/lib/scheduled-reboot/metrics/scheduled_reboot.prom"}
+        values: 0+0x312
+    alert_rule_test:
+      - {eval_time: 23h, alertname: RebootCheckMissing}
+      - eval_time: 26h
+        alertname: RebootCheckMissing
+        exp_alerts:
+          - exp_labels: {host: pallas, job: node, severity: notice}
