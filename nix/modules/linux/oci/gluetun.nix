@@ -1,13 +1,42 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.gluetun;
   ociLib = config.modules.linux.oci.lib;
   ociCfg = config.modules.linux.oci;
   imageLib = import ./lib.nix {inherit lib;};
+
+  # gluetun's way out to the VPN server. Nothing else joins it.
+  egressNetwork = "gluetun";
+  bridge = ociCfg.networks.${egressNetwork}.interfaceName;
+
+  # Holds even if gluetun's own firewall and routing are gone while the
+  # containers in its namespace live on. A table of its own, because reloading
+  # the NixOS firewall drops and re-adds the rules in its extraCommands.
+  killSwitch = pkgs.writeText "gluetun-kill-switch.nft" ''
+    table inet gluetun-kill-switch
+    delete table inet gluetun-kill-switch
+    table inet gluetun-kill-switch {
+      chain forward {
+        type filter hook forward priority filter - 10; policy accept;
+        iifname != "${bridge}" accept
+        ct state established,related accept
+        udp dport ${toString cfg.wireguardEndpointPort} accept
+        counter drop
+      }
+      chain input {
+        type filter hook input priority filter - 10; policy accept;
+        iifname != "${bridge}" accept
+        ct state established,related accept
+        counter drop
+      }
+    }
+  '';
 in {
   options.modules.linux.oci.services.gluetun = {
     enable = mkEnableOption "Gluetun VPN gateway";
@@ -76,13 +105,13 @@ in {
 
     wireguardEndpointPort = mkOption {
       description = ''
-        Override the UDP port gluetun connects to (WIREGUARD_ENDPOINT_PORT),
-        keeping provider server selection. null leaves gluetun's per-provider
-        default. The value must be one the provider accepts or gluetun aborts
-        at startup; AirVPN allows only 1637 (default) or 47107.
+        UDP port gluetun connects to (WIREGUARD_ENDPOINT_PORT), keeping
+        provider server selection. It is also the only port the host lets
+        gluetun out on. The value must be one the provider accepts or gluetun
+        aborts at startup; AirVPN allows only 1637 or 47107.
       '';
-      type = types.nullOr types.port;
-      default = null;
+      type = types.port;
+      default = 1637;
       example = 47107;
     };
 
@@ -93,9 +122,13 @@ in {
     };
 
     networks = mkOption {
-      description = "Networks the gluetun container itself joins.";
+      description = ''
+        Networks where other containers reach the apps behind gluetun, by the
+        names in modules.linux.oci.vpnOnly. Created internal: an app behind
+        gluetun must not find a second way out through them.
+      '';
       type = types.listOf types.str;
-      default = ["default"];
+      default = ["downloads"];
     };
 
     ipv4Only = mkOption {
@@ -134,9 +167,31 @@ in {
   config = mkIf cfg.enable {
     modules.linux.oci._managedPaths.${cfg.baseDir} = {};
 
-    modules.linux.oci.networks = listToAttrs (
-      map (n: nameValuePair n {enable = true;}) cfg.networks
-    );
+    assertions = [
+      {
+        assertion = cfg.vpnType == "wireguard";
+        message = "modules.linux.oci.services.gluetun: the kill switch only lets WireGuard out, so vpnType must be \"wireguard\".";
+      }
+    ];
+
+    modules.linux.oci.networks =
+      listToAttrs (
+        map (n:
+          nameValuePair n {
+            enable = true;
+            internal = true;
+          })
+        cfg.networks
+      )
+      // {
+        ${egressNetwork} = {
+          enable = true;
+          interfaceName = "podman-gluetun";
+          # Without a resolver here, podman's answers container names only, so
+          # no lookup can reach the internet through the host.
+          dns = false;
+        };
+      };
 
     sops.secrets =
       {
@@ -168,6 +223,7 @@ in {
           "VPN_SERVICE_PROVIDER" = cfg.vpnProvider;
           "VPN_TYPE" = cfg.vpnType;
           "TZ" = cfg.timezone;
+          "WIREGUARD_ENDPOINT_PORT" = toString cfg.wireguardEndpointPort;
         }
         // optionalAttrs (cfg.vpnProvider == "mullvad") {
           "OWNED_ONLY" =
@@ -184,9 +240,6 @@ in {
         // optionalAttrs (cfg.serverNames != []) {
           "SERVER_NAMES" = concatStringsSep "," cfg.serverNames;
         }
-        // optionalAttrs (cfg.wireguardEndpointPort != null) {
-          "WIREGUARD_ENDPOINT_PORT" = toString cfg.wireguardEndpointPort;
-        }
         // cfg.extraEnv;
       environmentFiles = [config.sops.templates."gluetun-env".path];
       volumes = [
@@ -197,7 +250,7 @@ in {
         [
           "--cap-add=NET_ADMIN"
           "--device=/dev/net/tun:/dev/net/tun"
-          "--network-alias=gluetun"
+          "--network=${ociLib.networkName egressNetwork}"
         ]
         # The tunnel interface is created after the container starts, so
         # "default" is set alongside "all" to make the coverage explicit.
@@ -205,7 +258,10 @@ in {
           "--sysctl=net.ipv6.conf.all.disable_ipv6=1"
           "--sysctl=net.ipv6.conf.default.disable_ipv6=1"
         ]
-        ++ (map (n: "--network=${ociLib.networkName n}") cfg.networks)
+        ++ (map (
+            n: "--network=${ociLib.networkName n}:${concatMapStringsSep "," (a: "alias=${a}") (["gluetun"] ++ ociCfg.vpnOnly)}"
+          )
+          cfg.networks)
         ++ imageLib.mkImageLabels {
           module = "gluetun";
           inherit (cfg) image;
@@ -214,8 +270,20 @@ in {
     };
 
     systemd.services."podman-gluetun" = ociLib.mkServiceConfig {
-      inherit (cfg) networks;
+      networks = [egressNetwork] ++ cfg.networks;
+      extraAfter = ["gluetun-kill-switch.service"];
+      extraRequires = ["gluetun-kill-switch.service"];
       sopsTemplates = ["gluetun-env"];
+    };
+
+    systemd.services.gluetun-kill-switch = {
+      description = "Block traffic from gluetun that is not bound for the VPN server";
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        ExecStart = "${pkgs.nftables}/bin/nft -f ${killSwitch}";
+        ExecStop = "${pkgs.nftables}/bin/nft delete table inet gluetun-kill-switch";
+      };
     };
   };
 }

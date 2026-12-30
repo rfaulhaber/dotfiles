@@ -14,6 +14,16 @@ let
   volumeServiceName = name: "podman-volume-${hostname}_${name}";
   rootTargetName = "podman-compose-${hostname}-root";
 
+  # Empty for a network that sets none of these, which keeps its unit's text
+  # unchanged: any difference makes the next switch recreate the network and
+  # restart every container on it.
+  networkFlags = netCfg:
+    concatMapStrings (flag: flag + " ") (
+      optional netCfg.internal "--internal"
+      ++ optional (!netCfg.dns) "--disable-dns"
+      ++ optional (netCfg.interfaceName != null) "--interface-name=${netCfg.interfaceName}"
+    );
+
   # Generate systemd service for a network
   mkNetworkService = name: netCfg: {
     path = [pkgs.podman];
@@ -25,7 +35,7 @@ let
     script = ''
       ${pkgs.podman}/bin/podman network inspect ${hostname}_${name} || \
         ${pkgs.podman}/bin/podman network create ${hostname}_${name} \
-          ${optionalString (netCfg.driver == null || netCfg.driver == "bridge") "--opt=isolate=${netCfg.isolate}"} \
+          ${networkFlags netCfg}${optionalString (netCfg.driver == null || netCfg.driver == "bridge") "--opt=isolate=${netCfg.isolate}"} \
           ${optionalString (netCfg.driver != null) "--driver=${netCfg.driver}"} \
           ${optionalString (netCfg.subnet != null) "--subnet=${netCfg.subnet}"} \
           ${optionalString (netCfg.gateway != null) "--gateway=${netCfg.gateway}"}
@@ -67,6 +77,36 @@ let
         type = types.nullOr types.str;
         default = null;
         description = "Gateway IP address";
+      };
+      internal = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          Give the network no route out, so its containers reach only each
+          other. A container that also joins a normal network keeps that one's
+          internet access. netavark adds no firewall rules here: connections
+          from other networks fail because replies have no way back, but a
+          one-way UDP packet still arrives.
+        '';
+      };
+      dns = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          Run podman's resolver on the network. It answers container names and
+          forwards everything else to the host's resolver, except for
+          containers whose only networks with DNS are internal ones.
+        '';
+      };
+      interfaceName = mkOption {
+        type = types.nullOr (types.strMatching "podman-[a-z0-9-]{1,8}");
+        default = null;
+        example = "podman-gluetun";
+        description = ''
+          Fixed name for the bridge, for firewall rules that single it out.
+          podman otherwise numbers bridges in creation order. The prefix keeps
+          it covered by rules written for podman+.
+        '';
       };
       isolate = mkOption {
         type = types.enum ["false" "true" "strict"];

@@ -210,6 +210,7 @@ If the host has a ZFS-encrypted dataset backing the service:
 - Set `useGluetun = true` (if using `mkArrService`) or manually pass `--network=container:gluetun` in `extraOptions` and **omit** `--network=...` for any other network (you can only join one netns).
 - Aggregate any host ports the service exposes into `_gluetunPorts` so gluetun publishes them — the container can't bind host ports itself once joined to gluetun's netns.
 - `dependsOn = ["gluetun"];` for ordering.
+- Apps behind gluetun reach each other at `localhost:<port>`. Between them and the controllers outside (Radarr, Sonarr, Lidarr, Soularr), use container names over the internal `downloads` network: `http://radarr:7878` one way, `http://transmission:9091` the other. gluetun answers there for every name in `vpnOnly`.
 
 ### Cross-cutting standards
 
@@ -329,7 +330,7 @@ These all bit during the cutover; encoding so they don't bite again:
 - linuxserver-style images use uid=1000 / gid=100 (ryan / users) for content ownership.
 - Postgres images: each pinned to the major version its data is on. `nix/hosts/atlas/oci-images.json` is the source of truth (Immich runs 19 with vectorchord; forgejo 17; miniflux and paperless 18; sure 16).
 - Newt joins these networks: `default`, `immich`, `forgejo`, `miniflux` (add yours if external tunnel access needed).
-- gluetun is the WireGuard egress for the *arr stack via Mullvad.
+- gluetun is the WireGuard egress, via AirVPN, for the apps in atlas's `vpnOnly`. The host drops anything it sends that isn't bound for the VPN server's port.
 
 ---
 

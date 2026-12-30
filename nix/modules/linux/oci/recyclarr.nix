@@ -69,7 +69,7 @@ let
     # TODO generate yaml more dynamically
     sonarr_main = {
       kind = "sonarr";
-      baseUrl = "http://gluetun:8989";
+      baseUrl = "http://sonarr:8989";
       apiKeySecret = "recyclarr/sonarr-main-api-key";
       # WEB-1080p (Alternative) rather than plain WEB-1080p: the strict profile
       # permits only WEB 1080p and would leave three quarters of this library
@@ -134,7 +134,7 @@ let
     };
     radarr_main = {
       kind = "radarr";
-      baseUrl = "http://gluetun:7878";
+      baseUrl = "http://radarr:7878";
       apiKeySecret = "recyclarr/radarr-main-api-key";
       # Guide-backed profiles carry only their own tier formats, so the
       # custom_formats below are additive rather than duplicates.
@@ -362,8 +362,8 @@ in {
     useGluetun = mkOption {
       description = ''
         Route through the gluetun VPN container's network namespace.
-        Required when recyclarr's targets (sonarr/radarr) live inside
-        gluetun — it reaches them at localhost:8989/7878.
+        Recyclarr reaches Sonarr and Radarr by container name, so it has to
+        share a network with them otherwise.
       '';
       type = types.bool;
       default = false;

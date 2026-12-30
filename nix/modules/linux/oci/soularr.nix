@@ -131,10 +131,9 @@ in {
 
     useGluetun = mkOption {
       description = ''
-        Route through the gluetun VPN container's network namespace.
-        Required for soularr in this setup: it reaches slskd and lidarr
-        at localhost:<port>, and both of those services live inside the
-        gluetun netns.
+        Route through the gluetun VPN container's network namespace. Soularr
+        only controls slskd and Lidarr, so it doesn't need to; outside it has
+        to share a network with each of them.
       '';
       type = types.bool;
       default = false;
@@ -170,7 +169,7 @@ in {
       hostUrl = mkOption {
         description = "URL Lidarr uses (e.g., what soularr connects to).";
         type = types.str;
-        default = "http://gluetun:8686";
+        default = "http://lidarr:8686";
       };
       downloadDir = mkOption {
         description = "Path to slskd downloads inside the Lidarr container.";
@@ -188,7 +187,7 @@ in {
       hostUrl = mkOption {
         description = "URL slskd uses.";
         type = types.str;
-        default = "http://gluetun:5030";
+        default = "http://slskd:5030";
       };
       urlBase = mkOption {
         description = "URL base path for slskd.";

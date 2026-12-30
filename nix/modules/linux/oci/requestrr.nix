@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.requestrr;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -211,9 +212,8 @@ in {
     useGluetun = mkOption {
       description = ''
         Route through the gluetun VPN container's network namespace.
-        Recommended: requestrr maintains a long-lived websocket connection
-        to Discord (or other chat platforms), and the source IP of that
-        connection is identifying.
+        Requestrr holds a long-lived websocket to Discord (or another chat
+        platform), which sees the host's address when this is off.
       '';
       type = types.bool;
       default = false;

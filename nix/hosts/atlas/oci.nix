@@ -18,8 +18,9 @@
       registries."localhost:2835".secret = "registry-auth/forgejo";
     };
 
-    # FlareSolverr fetches pages on Shelfmark's behalf, so it has to leave
-    # through the same exit.
+    # The apps that fetch files. Radarr, Sonarr and the rest only tell these
+    # what to do, over the internal downloads network. FlareSolverr fetches
+    # pages on Shelfmark's behalf, so it has to leave through the same exit.
     vpnOnly = [
       "transmission"
       "nzbget"
@@ -53,18 +54,19 @@
         # gluetun's network namespace
         "gluetun"
         "prowlarr"
-        "sonarr"
-        "radarr"
-        "lidarr"
         "bazarr"
         "transmission"
         "slskd"
-        "recyclarr"
         "flaresolverr"
-        "requestrr"
-        "soularr"
         "shelfmark"
+        # what drives the downloads
+        "sonarr"
+        "radarr"
+        "lidarr"
+        "recyclarr"
+        "soularr"
         # third-party credentials
+        "requestrr"
         "tautulli"
       ] (_: {})
       // {
@@ -121,7 +123,7 @@
         radarr = {
           enable = true;
           baseDir = "/data/apps/radarr";
-          useGluetun = true;
+          networks = ["arr" "downloads"];
           dependsOn = ["prowlarr" "transmission"];
           mediaDirs = {
             movies = "/data/movies";
@@ -133,7 +135,7 @@
         sonarr = {
           enable = true;
           baseDir = "/data/apps/sonarr";
-          useGluetun = true;
+          networks = ["arr" "downloads"];
           dependsOn = ["prowlarr" "transmission"];
           mediaDirs = {
             tv = "/data/tv";
@@ -178,7 +180,7 @@
         lidarr = {
           enable = true;
           baseDir = "/data/apps/lidarr";
-          useGluetun = true;
+          networks = ["arr" "downloads"];
           dependsOn = ["prowlarr" "transmission" "slskd"];
           mediaDirs = {
             music = "/data/music";
@@ -192,7 +194,7 @@
           enable = true;
           baseDir = "/data/apps/soularr";
           slskdDownloadsDir = "/data/slskd";
-          useGluetun = true;
+          networks = ["arr" "downloads"];
           # One search per album per run otherwise accumulates in slskd for
           # the full search retention and bogs down its UI.
           slskd.deleteSearches = true;
@@ -201,14 +203,14 @@
         requestrr = {
           enable = true;
           baseDir = "/data/apps/requestrr";
-          useGluetun = true;
+          networks = ["arr"];
           discord = {
             monitoredChannelSecrets = ["requestrr/discord-channel-main"];
             notificationChannelSecrets = ["requestrr/discord-channel-main"];
           };
           radarr = {
             enable = true;
-            hostname = "gluetun";
+            hostname = "radarr";
             apiKeySecret = "recyclarr/radarr-main-api-key";
             categories = [
               {
@@ -225,7 +227,7 @@
           };
           sonarr = {
             enable = true;
-            hostname = "gluetun";
+            hostname = "sonarr";
             apiKeySecret = "recyclarr/sonarr-main-api-key";
             categories = [
               {
@@ -247,7 +249,7 @@
         recyclarr = {
           enable = true;
           baseDir = "/data/apps/recyclarr";
-          useGluetun = true;
+          networks = ["arr"];
         };
 
         shelfmark = {
@@ -440,6 +442,8 @@
         seerr = {
           enable = true;
           baseDir = "/data/apps/seerr";
+          # default is where newt reaches it.
+          networks = ["arr" "default"];
         };
 
         kitchenowl = {
