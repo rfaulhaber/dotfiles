@@ -490,7 +490,14 @@
           alertmanagers = ["alertmanager:9093"];
           # Only `critical` reaches the phone (see the alertmanager routes);
           # anything milder belongs in Grafana.
-          ruleGroups = [
+          ruleGroups = let
+            # Drive letters can move between disks on a reboot, so series are
+            # keyed by serial number. For a few minutes after a swap a letter
+            # maps to two disks; those samples are dropped.
+            disks = "group by (host, device, serial_number) (smartctl_device)";
+            bySerial = metric: "sum by (host, serial_number) (${metric} * on (host, device) group_left (serial_number) (${disks} unless on (host, device) (count by (host, device) (${disks}) > 1)))";
+            growing = metric: "delta((${bySerial metric})[6h:1m]) > 0";
+          in [
             {
               name = "meta";
               rules = [
@@ -607,30 +614,30 @@
                   alert = "DiskDefectsGrowing";
                   # The counters are lifetime totals, and older drives carry
                   # nonzero ones, so only growth is news.
-                  expr = "delta(smartctl_scsi_grown_defect_list[6h]) > 0";
+                  expr = growing "smartctl_scsi_grown_defect_list";
                   labels.severity = "critical";
-                  annotations.summary = "{{ $labels.device }} on {{ $labels.host }} has grown new defects in the last 6 hours";
+                  annotations.summary = "{{ $labels.serial_number }} on {{ $labels.host }} has grown new defects in the last 6 hours";
                 }
                 {
                   alert = "DiskUncorrectedErrors";
-                  expr = lib.concatMapStringsSep " or " (op: ''label_replace(delta(smartctl_${op}_total_uncorrected_errors[6h]) > 0, "op", "${op}", "", "")'') ["read" "write" "verify"];
+                  expr = lib.concatMapStringsSep " or " (op: ''label_replace(${growing "smartctl_${op}_total_uncorrected_errors"}, "op", "${op}", "", "")'') ["read" "write" "verify"];
                   labels.severity = "critical";
-                  annotations.summary = "{{ $labels.device }} on {{ $labels.host }} hit uncorrected {{ $labels.op }} errors in the last 6 hours";
+                  annotations.summary = "{{ $labels.serial_number }} on {{ $labels.host }} hit uncorrected {{ $labels.op }} errors in the last 6 hours";
                 }
                 {
                   alert = "NvmeMediaErrors";
-                  expr = "delta(smartctl_device_media_errors[6h]) > 0 or smartctl_device_critical_warning > 0";
+                  expr = "${growing "smartctl_device_media_errors"} or ${bySerial "smartctl_device_critical_warning"} > 0";
                   labels.severity = "critical";
-                  annotations.summary = "NVMe {{ $labels.device }} on {{ $labels.host }} reports media errors or a critical warning";
+                  annotations.summary = "NVMe {{ $labels.serial_number }} on {{ $labels.host }} reports media errors or a critical warning";
                 }
                 {
                   alert = "SataLinkErrors";
                   # CRC errors are corrupted transfers on the cable or
                   # connector, not the media; reseating the cable is the
                   # first fix.
-                  expr = ''delta(smartctl_device_attribute{attribute_name="UDMA_CRC_Error_Count", attribute_value_type="raw"}[6h]) > 0'';
+                  expr = growing ''smartctl_device_attribute{attribute_name="UDMA_CRC_Error_Count", attribute_value_type="raw"}'';
                   labels.severity = "critical";
-                  annotations.summary = "{{ $labels.device }} on {{ $labels.host }} logged new SATA link CRC errors in the last 6 hours";
+                  annotations.summary = "{{ $labels.serial_number }} on {{ $labels.host }} logged new SATA link CRC errors in the last 6 hours";
                 }
               ];
             }

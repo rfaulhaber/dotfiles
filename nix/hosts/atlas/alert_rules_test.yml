@@ -1,0 +1,99 @@
+# Cases for atlas's Prometheus alert rules, run by bin/tests/alert-rules.nu,
+# which writes rules.yml from the Nix configuration.
+rule_files: [rules.yml]
+evaluation_interval: 1m
+
+tests:
+  # Disks A and B trade sda and sdb at minute 400. The old smartctl_device
+  # series get no staleness marker, so both letters map to two disks until the
+  # lookback drops them.
+  - name: letters swap
+    interval: 1m
+    input_series:
+      - series: smartctl_device{host="atlas", device="sda", serial_number="A"}
+        values: 1+0x399
+      - series: smartctl_device{host="atlas", device="sdb", serial_number="B"}
+        values: 1+0x399
+      - series: smartctl_device{host="atlas", device="sda", serial_number="B"}
+        values: _x400 1+0x400
+      - series: smartctl_device{host="atlas", device="sdb", serial_number="A"}
+        values: _x400 1+0x400
+      - series: smartctl_scsi_grown_defect_list{host="atlas", device="sda"}
+        values: 0+0x399 1+0x400
+      - series: smartctl_scsi_grown_defect_list{host="atlas", device="sdb"}
+        values: 1+0x399 0+0x400
+    alert_rule_test:
+      - {eval_time: 401m, alertname: DiskDefectsGrowing}
+      - {eval_time: 403m, alertname: DiskDefectsGrowing}
+      - {eval_time: 406m, alertname: DiskDefectsGrowing}
+      - {eval_time: 410m, alertname: DiskDefectsGrowing}
+      - {eval_time: 450m, alertname: DiskDefectsGrowing}
+      - {eval_time: 600m, alertname: DiskDefectsGrowing}
+      - {eval_time: 760m, alertname: DiskDefectsGrowing}
+
+  - name: real growth
+    interval: 1m
+    input_series:
+      - series: smartctl_device{host="atlas", device="sda", serial_number="A"}
+        values: 1+0x800
+      - series: smartctl_scsi_grown_defect_list{host="atlas", device="sda"}
+        values: 2+0x399 3+0x400
+      - series: smartctl_write_total_uncorrected_errors{host="atlas", device="sda"}
+        values: 0+0x399 1+0x400
+      - series: smartctl_device_media_errors{host="atlas", device="sda"}
+        values: 0+0x399 1+0x400
+      - series: smartctl_device_attribute{host="atlas", device="sda", attribute_name="UDMA_CRC_Error_Count", attribute_value_type="raw"}
+        values: 5+0x399 6+0x400
+    alert_rule_test:
+      - {eval_time: 390m, alertname: DiskDefectsGrowing}
+      - eval_time: 450m
+        alertname: DiskDefectsGrowing
+        exp_alerts:
+          - exp_labels: {host: atlas, serial_number: A, severity: critical}
+      - eval_time: 450m
+        alertname: DiskUncorrectedErrors
+        exp_alerts:
+          - exp_labels: {host: atlas, serial_number: A, severity: critical, op: write}
+      - eval_time: 450m
+        alertname: NvmeMediaErrors
+        exp_alerts:
+          - exp_labels: {host: atlas, serial_number: A, severity: critical}
+      - eval_time: 450m
+        alertname: SataLinkErrors
+        exp_alerts:
+          - exp_labels: {host: atlas, serial_number: A, severity: critical}
+      - {eval_time: 800m, alertname: DiskDefectsGrowing}
+
+  - name: growth during a swap
+    interval: 1m
+    input_series:
+      - series: smartctl_device{host="atlas", device="sda", serial_number="A"}
+        values: 1+0x399
+      - series: smartctl_device{host="atlas", device="sdb", serial_number="B"}
+        values: 1+0x399
+      - series: smartctl_device{host="atlas", device="sda", serial_number="B"}
+        values: _x400 1+0x400
+      - series: smartctl_device{host="atlas", device="sdb", serial_number="A"}
+        values: _x400 1+0x400
+      - series: smartctl_scsi_grown_defect_list{host="atlas", device="sda"}
+        values: 0+0x399 4+0x400
+      - series: smartctl_scsi_grown_defect_list{host="atlas", device="sdb"}
+        values: 1+0x399 0+0x400
+    alert_rule_test:
+      - eval_time: 450m
+        alertname: DiskDefectsGrowing
+        exp_alerts:
+          - exp_labels: {host: atlas, serial_number: B, severity: critical}
+
+  - name: critical warning
+    interval: 1m
+    input_series:
+      - series: smartctl_device{host="atlas", device="nvme0", serial_number="A"}
+        values: 1+0x800
+      - series: smartctl_device_critical_warning{host="atlas", device="nvme0"}
+        values: 0+0x399 4+0x400
+    alert_rule_test:
+      - eval_time: 450m
+        alertname: NvmeMediaErrors
+        exp_alerts:
+          - exp_labels: {host: atlas, serial_number: A, severity: critical}
