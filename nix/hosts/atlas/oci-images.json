@@ -2,13 +2,13 @@
   "bazarr": {
     "image": {
       "version": "latest",
-      "digest": "sha256:80949d78aac6b9b1fb7a242b480e74b0370a80be966fc14bdd2133ecd93098fa"
+      "digest": "sha256:492fc7168d647b0e01d4b1ebe4189f5d860aa67f58672cb91ea92bfd450831d9"
     }
   },
   "calibre": {
     "image": {
       "version": "latest",
-      "digest": "sha256:b5fe87a9d43d88f309972ab1a45a963883405ab35913d1d80854aeeb210e41a6"
+      "digest": "sha256:a04517f50765c1adf1b28ebbc8114a9d274b793ebabcba124bfbda717ca337d7"
     }
   },
   "calibre-web-auto": {
@@ -86,7 +86,7 @@
   "lidarr": {
     "image": {
       "version": "nightly",
-      "digest": "sha256:2cd98109c02150876f4e422da897b47d119bcc4eb1969b433beebcacd52db1db"
+      "digest": "sha256:c2bfb253b71a75c26957ef61b88301033696b0670f281266ce5fb87daa7134c0"
     }
   },
   "linkding": {
@@ -164,7 +164,7 @@
   "prowlarr": {
     "image": {
       "version": "develop",
-      "digest": "sha256:cd3767f6cae661fe37afca3d9b803b72a1eecd202dcd7186f4c0069fb578266a"
+      "digest": "sha256:3e331c32316a7be237c31c31155d61a749ab4be6dc8cb72c4b536ba1dfc9f74c"
     }
   },
   "radarr": {
@@ -236,7 +236,7 @@
   "transmission": {
     "image": {
       "version": "latest",
-      "digest": "sha256:4b6f09cc5c6664182f957b8fa2096e80e56f53cc9fde2da6ea2ea10a848fd582"
+      "digest": "sha256:53e08c2847a9208e8b94c554d92c115b1b4f0c72a74918b980ed8e6b1471ed62"
     }
   },
   "vikunja": {
