@@ -9,6 +9,7 @@ let
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
   networkName = "forgejo";
+  dbNetworkName = "${networkName}_db";
 in {
   options.modules.linux.oci.services.forgejo = {
     enable = mkEnableOption "Forgejo git server";
@@ -196,7 +197,15 @@ in {
       inherit (cfg.postgres) user database;
     };
 
-    modules.linux.oci.networks.${networkName}.enable = true;
+    # newt joins the first of these to reach the app. Postgres sits on the
+    # second, out of its reach and without internet access.
+    modules.linux.oci.networks = {
+      ${networkName}.enable = true;
+      ${dbNetworkName} = {
+        enable = true;
+        internal = true;
+      };
+    };
 
     sops.secrets."forgejo/db-password" = {};
 
@@ -222,7 +231,7 @@ in {
         extraOptions =
           [
             "--network-alias=forgejo_db"
-            "--network=${ociLib.networkName networkName}"
+            "--network=${ociLib.networkName dbNetworkName}"
           ]
           ++ imageLib.mkImageLabels {
             module = "forgejo.postgres";
@@ -270,6 +279,7 @@ in {
           [
             "--network-alias=forgejo"
             "--network=${ociLib.networkName networkName}"
+            "--network=${ociLib.networkName dbNetworkName}"
           ]
           ++ imageLib.mkImageLabels {
             module = "forgejo";
@@ -281,12 +291,12 @@ in {
 
     systemd.services = {
       "podman-forgejo_db" = ociLib.mkServiceConfig {
-        networks = [networkName];
+        networks = [dbNetworkName];
         sopsTemplates = ["forgejo-db-env"];
       };
 
       "podman-forgejo" = ociLib.mkServiceConfig {
-        networks = [networkName];
+        networks = [networkName dbNetworkName];
         extraAfter = ["podman-forgejo_db.service"];
         extraRequires = ["podman-forgejo_db.service"];
         sopsTemplates = ["forgejo-db-env"];

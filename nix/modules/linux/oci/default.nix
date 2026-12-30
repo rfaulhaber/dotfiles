@@ -211,7 +211,7 @@ let
   # the outer let block so mkArrService (below, in the lib attrset) can
   # reuse it without needing `rec` on the lib.
   mkServiceConfig' = {
-    networks ? ["default"],
+    networks,
     volumes ? [],
     extraAfter ? [],
     extraRequires ? [],
@@ -545,7 +545,7 @@ in {
         gluetunContainer ? "gluetun",
         ports ? [],
         gluetunPorts ? [],
-        networks ? ["default"],
+        networks ? [name],
         extraEnv ? {},
         extraOptions ? [],
         environmentFiles ? [],

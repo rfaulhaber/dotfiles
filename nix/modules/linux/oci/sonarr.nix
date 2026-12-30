@@ -81,7 +81,7 @@ in {
     networks = mkOption {
       description = "Networks to join (only used when useGluetun = false).";
       type = types.listOf types.str;
-      default = ["default"];
+      default = ["sonarr"];
     };
 
     dependsOn = mkOption {

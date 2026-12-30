@@ -9,6 +9,7 @@ let
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
   networkName = "sure";
+  dbNetworkName = "${networkName}_db";
 
   boolEnv = b:
     if b
@@ -379,9 +380,15 @@ in {
         };
       };
 
-    # Dedicated network keeps the database and redis isolated from the
-    # default network.
-    modules.linux.oci.networks.${networkName}.enable = true;
+    # newt joins the first of these to reach the app. Postgres and Redis sit on the
+    # second, out of its reach and without internet access.
+    modules.linux.oci.networks = {
+      ${networkName}.enable = true;
+      ${dbNetworkName} = {
+        enable = true;
+        internal = true;
+      };
+    };
 
     sops.secrets =
       {
@@ -491,7 +498,7 @@ in {
         extraOptions =
           [
             "--network-alias=sure_db"
-            "--network=${ociLib.networkName networkName}"
+            "--network=${ociLib.networkName dbNetworkName}"
           ]
           ++ imageLib.mkImageLabels {
             module = "sure.postgres";
@@ -514,7 +521,7 @@ in {
         extraOptions =
           [
             "--network-alias=sure_redis"
-            "--network=${ociLib.networkName networkName}"
+            "--network=${ociLib.networkName dbNetworkName}"
           ]
           ++ imageLib.mkImageLabels {
             module = "sure.redis";
@@ -538,6 +545,7 @@ in {
           [
             "--network-alias=sure"
             "--network=${ociLib.networkName networkName}"
+            "--network=${ociLib.networkName dbNetworkName}"
           ]
           ++ imageLib.mkImageLabels {
             module = "sure";
@@ -561,6 +569,7 @@ in {
           [
             "--network-alias=sure_worker"
             "--network=${ociLib.networkName networkName}"
+            "--network=${ociLib.networkName dbNetworkName}"
           ]
           ++ imageLib.mkImageLabels {
             module = "sure.worker";
@@ -572,23 +581,23 @@ in {
 
     systemd.services = {
       "podman-sure_db" = ociLib.mkServiceConfig {
-        networks = [networkName];
+        networks = [dbNetworkName];
         sopsTemplates = ["sure-db-env"];
       };
 
       "podman-sure_redis" = ociLib.mkServiceConfig {
-        networks = [networkName];
+        networks = [dbNetworkName];
       };
 
       "podman-sure" = ociLib.mkServiceConfig {
-        networks = [networkName];
+        networks = [networkName dbNetworkName];
         extraAfter = ["podman-sure_db.service" "podman-sure_redis.service"];
         extraRequires = ["podman-sure_db.service" "podman-sure_redis.service"];
         sopsTemplates = appSopsTemplates;
       };
 
       "podman-sure_worker" = ociLib.mkServiceConfig {
-        networks = [networkName];
+        networks = [networkName dbNetworkName];
         extraAfter = ["podman-sure_db.service" "podman-sure_redis.service"];
         extraRequires = ["podman-sure_db.service" "podman-sure_redis.service"];
         sopsTemplates = appSopsTemplates;

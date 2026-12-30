@@ -38,7 +38,7 @@ in {
     networks = mkOption {
       description = "Networks this container should join.";
       type = types.listOf types.str;
-      default = ["default"];
+      default = ["plex"];
     };
 
     gpu = mkOption {
@@ -94,10 +94,9 @@ in {
         "Plug-in Support/Databases/*.db-20*"
       ];
 
-    # Ensure the default network exists if we're using it
-    modules.linux.oci.networks = mkIf (elem "default" cfg.networks) {
-      default.enable = true;
-    };
+    modules.linux.oci.networks = listToAttrs (
+      map (n: nameValuePair n {enable = true;}) cfg.networks
+    );
 
     virtualisation.oci-containers.containers."plex" = {
       image = imageLib.renderImage cfg.image;

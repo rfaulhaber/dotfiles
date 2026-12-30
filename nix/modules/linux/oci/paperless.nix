@@ -10,6 +10,7 @@ let
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
   networkName = "paperless";
+  dbNetworkName = "${networkName}_db";
 
   boolEnv = b:
     if b
@@ -402,8 +403,15 @@ in {
         };
       };
 
-    # Dedicated network so postgres + redis stay isolated from other apps.
-    modules.linux.oci.networks.${networkName}.enable = true;
+    # newt joins the first of these to reach the app. Postgres and Redis sit on the
+    # second, out of its reach and without internet access.
+    modules.linux.oci.networks = {
+      ${networkName}.enable = true;
+      ${dbNetworkName} = {
+        enable = true;
+        internal = true;
+      };
+    };
 
     sops.secrets =
       {
@@ -525,7 +533,7 @@ in {
         extraOptions =
           [
             "--network-alias=paperless_db"
-            "--network=${ociLib.networkName networkName}"
+            "--network=${ociLib.networkName dbNetworkName}"
           ]
           ++ imageLib.mkImageLabels {
             module = "paperless.postgres";
@@ -543,7 +551,7 @@ in {
         extraOptions =
           [
             "--network-alias=paperless_broker"
-            "--network=${ociLib.networkName networkName}"
+            "--network=${ociLib.networkName dbNetworkName}"
           ]
           ++ imageLib.mkImageLabels {
             module = "paperless.broker";
@@ -572,6 +580,7 @@ in {
           [
             "--network-alias=paperless"
             "--network=${ociLib.networkName networkName}"
+            "--network=${ociLib.networkName dbNetworkName}"
           ]
           ++ imageLib.mkImageLabels {
             module = "paperless";
@@ -583,17 +592,17 @@ in {
 
     systemd.services = {
       "podman-paperless_db" = ociLib.mkServiceConfig {
-        networks = [networkName];
+        networks = [dbNetworkName];
         sopsTemplates = ["paperless-db-env"];
       };
 
       "podman-paperless_broker" = ociLib.mkServiceConfig {
-        networks = [networkName];
+        networks = [dbNetworkName];
       };
 
       "podman-paperless" = mkMerge [
         (ociLib.mkServiceConfig {
-          networks = [networkName];
+          networks = [networkName dbNetworkName];
           extraAfter = ["podman-paperless_db.service" "podman-paperless_broker.service"];
           extraRequires = ["podman-paperless_db.service" "podman-paperless_broker.service"];
           sopsTemplates =

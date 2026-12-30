@@ -9,6 +9,7 @@ let
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
   networkName = "miniflux";
+  dbNetworkName = "${networkName}_db";
 in {
   options.modules.linux.oci.services.miniflux = {
     enable = mkEnableOption "Miniflux RSS reader";
@@ -111,8 +112,15 @@ in {
       inherit (cfg.postgres) user database;
     };
 
-    # Create dedicated network for miniflux + its database
-    modules.linux.oci.networks.${networkName}.enable = true;
+    # newt joins the first of these to reach the app. Postgres sits on the
+    # second, out of its reach and without internet access.
+    modules.linux.oci.networks = {
+      ${networkName}.enable = true;
+      ${dbNetworkName} = {
+        enable = true;
+        internal = true;
+      };
+    };
 
     sops.secrets =
       {
@@ -163,7 +171,7 @@ in {
         extraOptions =
           [
             "--network-alias=miniflux_db"
-            "--network=${ociLib.networkName networkName}"
+            "--network=${ociLib.networkName dbNetworkName}"
           ]
           ++ imageLib.mkImageLabels {
             module = "miniflux.postgres";
@@ -210,6 +218,7 @@ in {
           [
             "--network-alias=miniflux"
             "--network=${ociLib.networkName networkName}"
+            "--network=${ociLib.networkName dbNetworkName}"
           ]
           ++ imageLib.mkImageLabels {
             module = "miniflux";
@@ -222,12 +231,12 @@ in {
     # Systemd service configuration
     systemd.services = {
       "podman-miniflux_db" = ociLib.mkServiceConfig {
-        networks = [networkName];
+        networks = [dbNetworkName];
         sopsTemplates = ["miniflux-db-env"];
       };
 
       "podman-miniflux" = ociLib.mkServiceConfig {
-        networks = [networkName];
+        networks = [networkName dbNetworkName];
         extraAfter = ["podman-miniflux_db.service"];
         extraRequires = ["podman-miniflux_db.service"];
         sopsTemplates =

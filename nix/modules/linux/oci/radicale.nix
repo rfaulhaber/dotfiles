@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.radicale;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -77,7 +78,7 @@ in {
     networks = mkOption {
       description = "Networks to join.";
       type = types.listOf types.str;
-      default = ["default"];
+      default = ["radicale"];
     };
 
     dependsOn = mkOption {

@@ -3,7 +3,8 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.newt;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -78,9 +79,13 @@ in {
     };
 
     networks = mkOption {
-      description = "Podman networks this container should join.";
+      description = ''
+        Podman networks to join: one for each app a Pangolin resource on this
+        host targets by container name. newt reaches nothing else, so an app
+        missing here fails with a name lookup error in newt's log.
+      '';
       type = types.listOf types.str;
-      default = ["default"];
+      example = ["jellyfin" "plex"];
     };
   };
 

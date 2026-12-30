@@ -3,7 +3,8 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.immich-ml;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -36,7 +37,7 @@ in {
     networks = mkOption {
       description = "Networks this container should join.";
       type = types.listOf types.str;
-      default = ["default"];
+      default = ["immich-ml"];
     };
 
     openFirewall = mkOption {
@@ -47,9 +48,9 @@ in {
   };
 
   config = mkIf cfg.enable {
-    modules.linux.oci.networks = mkIf (elem "default" cfg.networks) {
-      default.enable = true;
-    };
+    modules.linux.oci.networks = listToAttrs (
+      map (n: nameValuePair n {enable = true;}) cfg.networks
+    );
 
     modules.linux.oci.volumes.immich_model_cache.enable = true;
 

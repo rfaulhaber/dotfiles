@@ -27,14 +27,6 @@
       # Plex Media Server's HTTP client verifies against its own bundle.
       plex.bundlePaths = ["/usr/lib/plexmediaserver/Resources/cacert.pem"];
     };
-    # Jellyfin's KnownProxies (runtime network.xml, not managed here) names
-    # the default subnet so it trusts X-Forwarded-For from Newt. Unpinned,
-    # podman hands out the first free /24 whenever the network units recreate
-    # the networks, and which one comes up first is a race.
-    networks = {
-      default.subnet = "10.89.1.0/24";
-      observability.subnet = "10.89.0.0/24";
-    };
     # Image versions/digests come from oci-images.json so an
     # auto-update workflow can rewrite plain JSON instead of nix.
     services = lib.recursiveUpdate (lib.importJSON ./oci-images.json) {
@@ -65,6 +57,7 @@
         enable = true;
         pangolinEndpoint = "https://pangolin.3679.space";
         dns = "192.168.0.2";
+        networks = ["jellyfin" "plex"];
         # The filtered proxy socket, never the real one — direct access is
         # root-equivalent, and on vulcan the blast radius includes the binary
         # cache via the trust-boundary note below.

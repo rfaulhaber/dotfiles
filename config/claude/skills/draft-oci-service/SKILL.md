@@ -27,8 +27,8 @@ Batch these into one or two messages. Skip what the user already told you.
 ### Networking
 
 - **Gluetun-routed?** A media app that fetches files from the internet (trackers, indexers, Soulseek, Usenet, subtitles) must go through the VPN; one that only controls other apps (Seerr, Recyclarr) stays outside. Radarr and Sonarr count as fetching: Prowlarr redirects every Usenet grab to the indexer, so they download the `.nzb` themselves. A fetching service is added to `modules.linux.oci.vpnOnly` on the host, which fails the build if it ever gets a network of its own, and joins gluetun's netns via `useGluetun = true`. Its host port mappings get aggregated into `_gluetunPorts` (gluetun publishes them since the joined container can't bind host ports itself).
-- **Own network?** Postgres-using services historically get their own network (immich, miniflux, forgejo) so the postgres sidecar isn't accessible from the default network. Single-container services use `["default"]`.
-- **Externally tunneled via newt/Pangolin?** If the service should be reachable from the public Pangolin tunnel, its network must be in newt's `networks` list.
+- **Own network.** Every service gets a network named after itself; there is no shared one. A Postgres or Redis sidecar goes on a second, internal network called `<service>_db`, which only the app also joins. If the service has to talk to another container, put both on a network they share in the host config, or go through the other's published port.
+- **Externally tunneled via newt/Pangolin?** If the service should be reachable from the public Pangolin tunnel, its network must be in newt's `networks` list. Never add a `<service>_db` network there.
 - **Don't forward default port numbers**  Many services with container setups tell you to use a specific port. Atlas in particular has a lot of used ports already. You should check to see if the port is already in use in the configuration, and if it is, generate a random port number.
 
 ### Auth & secrets
@@ -148,6 +148,7 @@ Use the `mkArrService` helper from `ociLib`. Cuts boilerplate significantly. See
 
 ### For postgres-using services
 
+- **Two networks**: the app joins `<svc>` and `<svc>_db`, the sidecar joins `<svc>_db` alone. Set `internal = true` on `<svc>_db`, which leaves the sidecar without internet access and unable to publish ports. See `nix/modules/linux/oci/miniflux.nix`.
 - **Two datasets** under a `mountpoint=none` parent: `data/apps/<svc>/files` (or whatever the app-data is) at `recordsize=64K`, `data/apps/<svc>/db` at `recordsize=8K`. Register both via `_managedPaths` with the parent at `mountpoint = "none"`.
 - **Render the full `DATABASE_URL` in the sops template**, not in the inline `environment` block. **Critical**: podman does *not* expand shell-style `$VAR` references in env values (docker-compose did, which is why the legacy worked and the first nix port broke). The `sops.placeholder` substitution happens at template-render time, before the env reaches the container.
 - **Add a `pgdata` option** that defaults to `/var/lib/postgresql/data` — overridable for legacy data layouts where the actual `PG_VERSION` is nested deeper.
@@ -215,7 +216,7 @@ If the host has a ZFS-encrypted dataset backing the service:
 ### Cross-cutting standards
 
 - `timezone = mkOption { type = types.str; default = "America/New_York"; };` for atlas. Different default for other hosts.
-- `networks = mkOption { type = types.listOf types.str; default = ["default"]; };` unless this service gets its own.
+- `networks = mkOption { type = types.listOf types.str; default = ["<service>"]; };` always present.
 - `dependsOn = mkOption { type = types.listOf types.str; default = []; };` always present, lets host config add ordering.
 - `extraEnv = mkOption { type = types.attrsOf types.str; default = {}; };` always present.
 - `log-driver = "journald";` always — keeps logs in the host journal where they're searchable.
@@ -329,7 +330,7 @@ These all bit during the cutover; encoding so they don't bite again:
 - Timezone: `America/New_York`.
 - linuxserver-style images use uid=1000 / gid=100 (ryan / users) for content ownership.
 - Postgres images: each pinned to the major version its data is on. `nix/hosts/atlas/oci-images.json` is the source of truth (Immich runs 19 with vectorchord; forgejo 17; miniflux and paperless 18; sure 16).
-- Newt joins these networks: `default`, `immich`, `forgejo`, `miniflux` (add yours if external tunnel access needed).
+- Newt joins only the networks listed for it in `nix/hosts/atlas/oci.nix` (add yours if external tunnel access needed).
 - gluetun is the WireGuard egress, via AirVPN, for the apps in atlas's `vpnOnly`. The host drops anything it sends that isn't bound for the VPN server's port.
 
 ---

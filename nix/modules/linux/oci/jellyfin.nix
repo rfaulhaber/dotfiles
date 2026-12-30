@@ -39,7 +39,7 @@ in {
     networks = mkOption {
       description = "Networks this container should join.";
       type = types.listOf types.str;
-      default = ["default"];
+      default = ["jellyfin"];
     };
 
     gpu = mkOption {
@@ -94,9 +94,9 @@ in {
       };
     };
 
-    modules.linux.oci.networks = mkIf (elem "default" cfg.networks) {
-      default.enable = true;
-    };
+    modules.linux.oci.networks = listToAttrs (
+      map (n: nameValuePair n {enable = true;}) cfg.networks
+    );
 
     virtualisation.oci-containers.containers."jellyfin" = {
       image = imageLib.renderImage cfg.image;

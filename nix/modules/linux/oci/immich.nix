@@ -9,6 +9,7 @@ let
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
   networkName = "immich";
+  dbNetworkName = "${networkName}_db";
 
   # Common env vars shared between server and ML containers
   dbEnv = {
@@ -199,8 +200,15 @@ in {
       };
     };
 
-    # Create dedicated network for immich services
-    modules.linux.oci.networks.${networkName}.enable = true;
+    # newt joins the first of these to reach the app. Postgres and Redis sit on the
+    # second, out of its reach and without internet access.
+    modules.linux.oci.networks = {
+      ${networkName}.enable = true;
+      ${dbNetworkName} = {
+        enable = true;
+        internal = true;
+      };
+    };
 
     # Named volume for ML model cache
     modules.linux.oci.volumes.immich_model_cache.enable =
@@ -244,7 +252,7 @@ in {
           extraOptions =
             [
               "--network-alias=immich_postgres"
-              "--network=${ociLib.networkName networkName}"
+              "--network=${ociLib.networkName dbNetworkName}"
             ]
             ++ imageLib.mkImageLabels {
               module = "immich.postgres";
@@ -259,7 +267,7 @@ in {
           extraOptions =
             [
               "--network-alias=immich_redis"
-              "--network=${ociLib.networkName networkName}"
+              "--network=${ociLib.networkName dbNetworkName}"
             ]
             ++ imageLib.mkImageLabels {
               module = "immich.redis";
@@ -289,6 +297,7 @@ in {
             [
               "--network-alias=immich_server"
               "--network=${ociLib.networkName networkName}"
+              "--network=${ociLib.networkName dbNetworkName}"
             ]
             ++ imageLib.mkImageLabels {
               module = "immich";
@@ -326,16 +335,16 @@ in {
     systemd.services =
       {
         "podman-immich_postgres" = ociLib.mkServiceConfig {
-          networks = [networkName];
+          networks = [dbNetworkName];
           sopsTemplates = ["immich-db-env"];
         };
 
         "podman-immich_redis" = ociLib.mkServiceConfig {
-          networks = [networkName];
+          networks = [dbNetworkName];
         };
 
         "podman-immich_server" = ociLib.mkServiceConfig {
-          networks = [networkName];
+          networks = [networkName dbNetworkName];
           extraAfter = [
             "podman-immich_postgres.service"
             "podman-immich_redis.service"

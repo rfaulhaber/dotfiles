@@ -3,7 +3,8 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.job-ops;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -171,14 +172,13 @@ in {
 
     networks = mkOption {
       description = ''
-        Podman networks the container joins. "default" is sufficient — newt
-        (the Pangolin tunnel client) already bridges the default network, so it
-        reaches JobOps by its network alias on the container port. No VPN
-        egress is needed (job-board scraping is not identifying traffic), so
-        this service does not route through gluetun.
+        Podman networks the container joins. newt (the Pangolin tunnel client)
+        has to join one of them to reach JobOps by its alias. No VPN egress is
+        needed (job-board scraping is not identifying traffic), so this service
+        does not route through gluetun.
       '';
       type = types.listOf types.str;
-      default = ["default"];
+      default = ["job-ops"];
     };
 
     dependsOn = mkOption {

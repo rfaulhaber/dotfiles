@@ -54,7 +54,7 @@ in {
     networks = mkOption {
       description = "Networks to join.";
       type = types.listOf types.str;
-      default = ["default"];
+      default = ["navidrome"];
     };
 
     dependsOn = mkOption {

@@ -3,7 +3,8 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.prowlarr;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -66,7 +67,7 @@ in {
     networks = mkOption {
       description = "Networks to join (only used when useGluetun = false).";
       type = types.listOf types.str;
-      default = ["default"];
+      default = ["prowlarr"];
     };
 
     dependsOn = mkOption {

@@ -3,7 +3,8 @@
   lib,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.tumblr-alt-text-bot;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -52,9 +53,9 @@ in {
     };
 
     networks = mkOption {
-      description = "Networks to join. The bot only needs egress, so the shared default bridge suffices.";
+      description = "Networks to join. The bot only needs egress.";
       type = types.listOf types.str;
-      default = ["default"];
+      default = ["tumblr-alt-text-bot"];
     };
 
     dependsOn = mkOption {

@@ -445,9 +445,9 @@
         seerr = {
           enable = true;
           baseDir = "/data/apps/seerr";
-          # downloads is where it reaches Radarr and Sonarr; default is where
+          # downloads is where it reaches Radarr and Sonarr; seerr is where
           # newt reaches it.
-          networks = ["downloads" "default"];
+          networks = ["downloads" "seerr"];
         };
 
         kitchenowl = {
@@ -1045,7 +1045,22 @@
           enable = true;
           pangolinEndpoint = "https://pangolin.3679.space";
           dns = "192.168.0.2";
-          networks = ["default" "immich" "forgejo" "sure" "paperless" "miniflux"];
+          networks = [
+            "calibre-web-auto"
+            "forgejo"
+            "immich"
+            "job-ops"
+            "kept"
+            "kitchenowl"
+            "linkding"
+            "miniflux"
+            "navidrome"
+            "paperless"
+            "seerr"
+            "sftpgo"
+            "sure"
+            "vikunja"
+          ];
           # The filtered proxy socket, never the real one — direct access is
           # root-equivalent, and a compromise of newt (or of the Pangolin
           # control plane on janus that it trusts) would reach root on atlas.

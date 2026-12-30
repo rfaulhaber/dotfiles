@@ -4,7 +4,8 @@
   pkgs,
   ...
 }:
-with lib; let
+with lib;
+let
   cfg = config.modules.linux.oci.services.crowdsec;
   ociLib = config.modules.linux.oci.lib;
   imageLib = import ./lib.nix {inherit lib;};
@@ -61,7 +62,7 @@ in {
         bouncer needs to reach the LAPI by `crowdsec:8080` alias.
       '';
       type = types.listOf types.str;
-      default = ["default"];
+      default = ["crowdsec"];
     };
 
     timezone = mkOption {

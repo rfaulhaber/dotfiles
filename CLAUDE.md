@@ -166,7 +166,6 @@ Declarative container management via `modules.linux.oci`. Uses Podman with syste
 ```nix
 modules.linux.oci = {
   enable = true;
-  networks.default.enable = true;
   services.plex = {
     enable = true;
     baseDir = "/apps/plex";
@@ -181,6 +180,8 @@ Each service is one file in `nix/modules/linux/oci/`, named after its `services.
 **Secrets handling:** Service modules accept `*File` options for secrets (e.g., `webPasswordFile`, `tokenFile`, `secretsFile`). These should be sops-nix secret or template paths. Environment files must be in `KEY=value` format — use `sops.templates` to render them.
 
 **Naming convention:** Follows compose2nix patterns — networks are `${hostname}_${name}`, services wire to `podman-compose-${hostname}-root.target`.
+
+**Networks:** Each service joins a network named after itself, so containers can't reach each other unless a host config puts them on a shared one. Databases and Redis sit on an internal `<service>_db` network with only their app. An app behind a Pangolin tunnel needs its network in newt's `networks` on that host.
 
 **ZFS integration:** When `modules.linux.oci.zfs.enable = true` with a `pool` set, service modules that declare host paths auto-register datasets via `_managedPaths`, which are then materialized by `modules.services.zfs.datasets`. Services gain an ordering dependency on `zfs-manage-datasets.service`.
 
