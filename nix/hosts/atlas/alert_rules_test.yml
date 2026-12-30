@@ -113,3 +113,51 @@ tests:
       - {eval_time: 401m, alertname: DiskDefectsGrowing}
       - {eval_time: 403m, alertname: DiskDefectsGrowing}
       - {eval_time: 450m, alertname: DiskDefectsGrowing}
+
+  - name: reboot due by hand
+    interval: 1m
+    input_series:
+      - series: scheduled_reboot_due{host="pallas", mode="manual"}
+        values: 1+0x100
+    alert_rule_test:
+      - {eval_time: 30m, alertname: RebootDue}
+      - eval_time: 90m
+        alertname: RebootDue
+        exp_alerts:
+          - exp_labels: {host: pallas, mode: manual, severity: notice}
+
+  - name: reboot due on a schedule
+    interval: 1m
+    input_series:
+      - series: scheduled_reboot_due{host="pallas", mode="automatic"}
+        values: 1+0x100
+    alert_rule_test:
+      - {eval_time: 30m, alertname: RebootDue}
+      - {eval_time: 90m, alertname: RebootDue}
+
+  # A host rebooted by hand gets RebootDue instead.
+  - name: reboot overdue
+    interval: 1m
+    input_series:
+      - series: scheduled_reboot_due_since_timestamp_seconds{host="pallas", mode="automatic"}
+        values: 0+0x20280
+      - series: scheduled_reboot_due_since_timestamp_seconds{host="hecate", mode="manual"}
+        values: 0+0x20280
+    alert_rule_test:
+      - {eval_time: 335h, alertname: RebootOverdue}
+      - eval_time: 338h
+        alertname: RebootOverdue
+        exp_alerts:
+          - exp_labels: {host: pallas, mode: automatic, severity: notice}
+
+  - name: reboot check stopped
+    interval: 1m
+    input_series:
+      - series: node_textfile_mtime_seconds{host="pallas", file="/var/lib/scheduled-reboot/metrics/scheduled_reboot.prom"}
+        values: 0+0x1560
+    alert_rule_test:
+      - {eval_time: 23h, alertname: RebootCheckStopped}
+      - eval_time: 26h
+        alertname: RebootCheckStopped
+        exp_alerts:
+          - exp_labels: {host: pallas, file: /var/lib/scheduled-reboot/metrics/scheduled_reboot.prom, severity: notice}

@@ -488,8 +488,8 @@
           baseDir = "/data/apps/prometheus";
           openFirewall = true;
           alertmanagers = ["alertmanager:9093"];
-          # Only `critical` reaches the phone (see the alertmanager routes);
-          # anything milder belongs in Grafana.
+          # Only `critical` and `notice` reach the phone (see the alertmanager
+          # routes); anything milder belongs in Grafana.
           ruleGroups = let
             # Drive letters can move between disks on a reboot, so series are
             # keyed by serial number. For a few minutes after a swap a letter
@@ -653,6 +653,37 @@
                   for = "30m";
                   labels.severity = "critical";
                   annotations.summary = "The {{ $labels.job }} scrape of {{ $labels.instance }} has failed for 30 minutes, so its alerts are blind";
+                }
+              ];
+            }
+            {
+              # modules.services.scheduled-reboot publishes these metrics.
+              name = "reboots";
+              rules = [
+                {
+                  alert = "RebootDue";
+                  expr = ''scheduled_reboot_due{mode="manual"} == 1'';
+                  for = "1h";
+                  labels.severity = "notice";
+                  annotations.summary = "{{ $labels.host }} needs a reboot";
+                }
+                {
+                  alert = "RebootOverdue";
+                  # A host on a schedule skips its slot while busy, so only
+                  # a run of skipped slots is news.
+                  expr = ''time() - scheduled_reboot_due_since_timestamp_seconds{mode="automatic"} > 14 * 86400'';
+                  for = "1h";
+                  labels.severity = "notice";
+                  annotations.summary = "{{ $labels.host }} has needed a reboot for two weeks but keeps skipping it";
+                }
+                {
+                  alert = "RebootCheckStopped";
+                  # node_exporter goes on publishing a stale file, so only
+                  # its age shows that nothing is writing it.
+                  expr = ''time() - node_textfile_mtime_seconds{file=~".*/scheduled_reboot.prom"} > 86400'';
+                  for = "1h";
+                  labels.severity = "notice";
+                  annotations.summary = "{{ $labels.host }} has stopped checking whether it needs a reboot";
                 }
               ];
             }
@@ -842,11 +873,12 @@
             ph = config.sops.placeholder;
             # ntfy's built-in alertmanager template sets title and body but
             # not priority, so the priority rides on the URL.
-            ntfy = {
-              url = "https://ntfy.3679.space/alerts?template=alertmanager&priority=5&tags=rotating_light";
+            ntfy = priority: tags: {
+              url = "https://ntfy.3679.space/alerts?template=alertmanager&priority=${toString priority}&tags=${tags}";
               send_resolved = true;
               http_config.authorization.credentials = ph."alertmanager/ntfy-token";
             };
+            ntfyCritical = ntfy 5 "rotating_light";
           in {
             global = {
               smtp_smarthost = "smtp.fastmail.com:587";
@@ -886,6 +918,14 @@
                   matchers = ["severity = critical"];
                   receiver = "ntfy";
                 }
+                {
+                  # Reminders rather than faults, so they repeat rarely. The
+                  # interval must stay under Alertmanager's 5 day retention,
+                  # past which it forgets what it has sent.
+                  matchers = ["severity = notice"];
+                  receiver = "notice";
+                  repeat_interval = "4d";
+                }
               ];
             };
             inhibit_rules = [
@@ -906,17 +946,21 @@
               {name = "null";}
               {
                 name = "ntfy";
-                webhook_configs = [ntfy];
+                webhook_configs = [ntfyCritical];
               }
               {
                 name = "janus";
-                webhook_configs = [ntfy];
+                webhook_configs = [ntfyCritical];
                 email_configs = [
                   {
                     to = "ryf@sent.as";
                     send_resolved = true;
                   }
                 ];
+              }
+              {
+                name = "notice";
+                webhook_configs = [(ntfy 3 "arrows_counterclockwise")];
               }
               {
                 name = "healthchecks";
