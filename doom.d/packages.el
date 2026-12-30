@@ -145,6 +145,13 @@
   :recipe (:host github
            :repo "emacsmirror/json-process-client"))
 
+;; the upstream is on codeberg, and nix fetches it while evaluating, so a
+;; codeberg outage fails every eval that doesn't already have it cached (the
+;; eos CI job never does). the pin still comes from doom.
+(package! consult-dash
+  :recipe (:host github
+           :repo "emacsmirror/consult-dash"))
+
 (package! tumbel
   :pin "d8f782634f2ce2944bd8db0088b72e0e144ba16b"
   :recipe (:host github
