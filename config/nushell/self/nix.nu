@@ -53,3 +53,8 @@ export def "diff-metadata" [before: path, after: path]: nothing -> string  {
   }
   | str join "\n"
 }
+
+export def deploy [host: string]: nothing -> nothing {
+  print $"(ansi yellow_bold)DEPLOYING ($host | str uppercase)(ansi reset)"
+  ^nix run '.#deploy-rs' $".#($host)" -- -s
+}
