@@ -184,6 +184,7 @@
           smartctl.enable = true;
         };
       };
+      scheduled-reboot.enable = true;
       systemd.modules = {
         updatedb.enable = true;
       };

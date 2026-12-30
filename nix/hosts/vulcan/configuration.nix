@@ -101,6 +101,10 @@
         };
         loki.extraLabels.role = "ci";
       };
+      scheduled-reboot = {
+        enable = true;
+        checks.openFilesUnder = ["/mnt/media/movies" "/mnt/media/tv"];
+      };
       ssh = {
         enable = true;
         server = {

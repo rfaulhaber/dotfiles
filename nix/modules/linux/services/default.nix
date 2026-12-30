@@ -20,6 +20,7 @@
     ./printing
     ./remote-builder
     ./samba
+    ./scheduled-reboot
     ./sudo-rs
     ./syncthing
     ./systemd

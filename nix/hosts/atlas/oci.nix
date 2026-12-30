@@ -488,9 +488,18 @@
           baseDir = "/data/apps/prometheus";
           openFirewall = true;
           alertmanagers = ["alertmanager:9093"];
-          # Only `critical` reaches the phone (see the alertmanager routes);
-          # anything milder belongs in Grafana.
-          ruleGroups = [
+          # Only `critical` and `notice` reach the phone (see the alertmanager
+          # routes); anything milder belongs in Grafana.
+          ruleGroups = let
+            # Drive letters can move between disks on a reboot, so series are
+            # keyed by serial number. For a few minutes after a swap a letter
+            # maps to two disks; those samples are dropped. A disk that moves to
+            # an unused letter is on both for as long, so its series are merged
+            # with max, which unlike sum doesn't count it twice.
+            disks = "group by (host, device, serial_number) (smartctl_device)";
+            bySerial = metric: "max by (host, serial_number) (${metric} * on (host, device) group_left (serial_number) (${disks} unless on (host, device) (count by (host, device) (${disks}) > 1)))";
+            growing = metric: "delta((${bySerial metric})[6h:1m]) > 0";
+          in [
             {
               name = "meta";
               rules = [
@@ -607,30 +616,30 @@
                   alert = "DiskDefectsGrowing";
                   # The counters are lifetime totals, and older drives carry
                   # nonzero ones, so only growth is news.
-                  expr = "delta(smartctl_scsi_grown_defect_list[6h]) > 0";
+                  expr = growing "smartctl_scsi_grown_defect_list";
                   labels.severity = "critical";
-                  annotations.summary = "{{ $labels.device }} on {{ $labels.host }} has grown new defects in the last 6 hours";
+                  annotations.summary = "{{ $labels.serial_number }} on {{ $labels.host }} has grown new defects in the last 6 hours";
                 }
                 {
                   alert = "DiskUncorrectedErrors";
-                  expr = lib.concatMapStringsSep " or " (op: ''label_replace(delta(smartctl_${op}_total_uncorrected_errors[6h]) > 0, "op", "${op}", "", "")'') ["read" "write" "verify"];
+                  expr = lib.concatMapStringsSep " or " (op: ''label_replace(${growing "smartctl_${op}_total_uncorrected_errors"}, "op", "${op}", "", "")'') ["read" "write" "verify"];
                   labels.severity = "critical";
-                  annotations.summary = "{{ $labels.device }} on {{ $labels.host }} hit uncorrected {{ $labels.op }} errors in the last 6 hours";
+                  annotations.summary = "{{ $labels.serial_number }} on {{ $labels.host }} hit uncorrected {{ $labels.op }} errors in the last 6 hours";
                 }
                 {
                   alert = "NvmeMediaErrors";
-                  expr = "delta(smartctl_device_media_errors[6h]) > 0 or smartctl_device_critical_warning > 0";
+                  expr = "${growing "smartctl_device_media_errors"} or ${bySerial "smartctl_device_critical_warning"} > 0";
                   labels.severity = "critical";
-                  annotations.summary = "NVMe {{ $labels.device }} on {{ $labels.host }} reports media errors or a critical warning";
+                  annotations.summary = "NVMe {{ $labels.serial_number }} on {{ $labels.host }} reports media errors or a critical warning";
                 }
                 {
                   alert = "SataLinkErrors";
                   # CRC errors are corrupted transfers on the cable or
                   # connector, not the media; reseating the cable is the
                   # first fix.
-                  expr = ''delta(smartctl_device_attribute{attribute_name="UDMA_CRC_Error_Count", attribute_value_type="raw"}[6h]) > 0'';
+                  expr = growing ''smartctl_device_attribute{attribute_name="UDMA_CRC_Error_Count", attribute_value_type="raw"}'';
                   labels.severity = "critical";
-                  annotations.summary = "{{ $labels.device }} on {{ $labels.host }} logged new SATA link CRC errors in the last 6 hours";
+                  annotations.summary = "{{ $labels.serial_number }} on {{ $labels.host }} logged new SATA link CRC errors in the last 6 hours";
                 }
               ];
             }
@@ -644,6 +653,49 @@
                   for = "30m";
                   labels.severity = "critical";
                   annotations.summary = "The {{ $labels.job }} scrape of {{ $labels.instance }} has failed for 30 minutes, so its alerts are blind";
+                }
+              ];
+            }
+            {
+              # modules.services.scheduled-reboot publishes these metrics. A
+              # single failed scrape marks a series stale, which would resolve a
+              # notice only to send it again an hour later, so each rule looks
+              # back over the last few scrapes.
+              name = "reboots";
+              rules = [
+                {
+                  alert = "RebootDue";
+                  expr = ''last_over_time(scheduled_reboot_due{mode="manual"}[15m]) == 1'';
+                  for = "1h";
+                  labels.severity = "notice";
+                  annotations.summary = "{{ $labels.host }} needs a reboot";
+                }
+                {
+                  alert = "RebootOverdue";
+                  # A host on a schedule skips its slot while busy, so only
+                  # a run of skipped slots is news.
+                  expr = ''time() - last_over_time(scheduled_reboot_due_since_timestamp_seconds{mode="automatic"}[15m]) > 14 * 86400'';
+                  for = "1h";
+                  labels.severity = "notice";
+                  annotations.summary = "{{ $labels.host }} has needed a reboot for two weeks; it is skipping its slot or coming back on its old kernel";
+                }
+                {
+                  alert = "RebootCheckStopped";
+                  # node_exporter goes on publishing a stale file, so only
+                  # its age shows that nothing is writing it.
+                  expr = ''time() - last_over_time(node_textfile_mtime_seconds{file=~".*/scheduled_reboot.prom"}[15m]) > 86400'';
+                  for = "1h";
+                  labels.severity = "notice";
+                  annotations.summary = "{{ $labels.host }} has stopped checking whether it needs a reboot";
+                }
+                {
+                  alert = "RebootCheckMissing";
+                  # Every host in the node job publishes the file, and
+                  # RebootCheckStopped only sees one that exists.
+                  expr = ''max_over_time(up{job="node"}[15m]) == 1 unless on (host) last_over_time(node_textfile_mtime_seconds{file=~".*/scheduled_reboot.prom"}[15m])'';
+                  for = "1d";
+                  labels.severity = "notice";
+                  annotations.summary = "{{ $labels.host }} isn't reporting whether it needs a reboot";
                 }
               ];
             }
@@ -833,11 +885,12 @@
             ph = config.sops.placeholder;
             # ntfy's built-in alertmanager template sets title and body but
             # not priority, so the priority rides on the URL.
-            ntfy = {
-              url = "https://ntfy.3679.space/alerts?template=alertmanager&priority=5&tags=rotating_light";
+            ntfy = priority: tags: {
+              url = "https://ntfy.3679.space/alerts?template=alertmanager&priority=${toString priority}&tags=${tags}";
               send_resolved = true;
               http_config.authorization.credentials = ph."alertmanager/ntfy-token";
             };
+            ntfyCritical = ntfy 5 "rotating_light";
           in {
             global = {
               smtp_smarthost = "smtp.fastmail.com:587";
@@ -877,6 +930,14 @@
                   matchers = ["severity = critical"];
                   receiver = "ntfy";
                 }
+                {
+                  # Reminders rather than faults, so they repeat rarely. The
+                  # interval must stay under Alertmanager's 5 day retention,
+                  # past which it forgets what it has sent.
+                  matchers = ["severity = notice"];
+                  receiver = "notice";
+                  repeat_interval = "4d";
+                }
               ];
             };
             inhibit_rules = [
@@ -897,17 +958,21 @@
               {name = "null";}
               {
                 name = "ntfy";
-                webhook_configs = [ntfy];
+                webhook_configs = [ntfyCritical];
               }
               {
                 name = "janus";
-                webhook_configs = [ntfy];
+                webhook_configs = [ntfyCritical];
                 email_configs = [
                   {
                     to = "ryf@sent.as";
                     send_resolved = true;
                   }
                 ];
+              }
+              {
+                name = "notice";
+                webhook_configs = [(ntfy 3 "arrows_counterclockwise")];
               }
               {
                 name = "healthchecks";
