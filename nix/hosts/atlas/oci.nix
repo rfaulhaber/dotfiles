@@ -73,6 +73,8 @@
         "tautulli"
       ] (_: {})
       // {
+        # Pocket-ID sign-in, set up in its web UI
+        bookorbit.node = true;
         immich_server.node = true;
         seerr.node = true;
         job-ops.node = true;
@@ -341,6 +343,13 @@
           baseDir = "/data/apps/calibre-web";
           libraryDir = "/data/books";
           ingestDir = "/data/import/calibre-web";
+        };
+
+        bookorbit = {
+          enable = true;
+          baseDir = "/data/apps/bookorbit";
+          calibreLibraryDir = "/data/books";
+          url = "https://bookorbit.h.3679.space";
         };
 
         sftpgo = {

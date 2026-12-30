@@ -636,7 +636,7 @@ def "main update" [
 # postgres tags carry vectorchord and pgvector versions). Matching on the
 # repository's last segment catches ghcr.io/immich-app/postgres too.
 def database-repo? [repo: string] {
-    ($repo | split row "/" | last) in [postgres mariadb mysql mongo]
+    ($repo | split row "/" | last) in [postgres pgvector mariadb mysql mongo]
 }
 
 # Act on the whole newer-version warning block in one pass. The routine case

@@ -262,6 +262,7 @@ in {
   imports = [
     ./alertmanager.nix
     ./bazarr.nix
+    ./bookorbit.nix
     ./caddy.nix
     ./calibre-web-auto.nix
     ./calibre.nix
