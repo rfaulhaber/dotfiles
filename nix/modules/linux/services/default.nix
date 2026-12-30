@@ -12,6 +12,7 @@
     ./hardware
     ./keepalived
     ./keystats
+    ./login-passwords
     ./netbird
     ./nfs
     ./nix-cache

@@ -90,6 +90,7 @@
           "${wolfApps}/*/.cache"
         ];
       };
+      login-passwords.enable = true;
       sudo-rs.enable = true;
       observability-agent = {
         enable = true;

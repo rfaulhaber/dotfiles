@@ -91,10 +91,6 @@
             "netbird/setup-key" = {};
             # root's dispatch key for remote builds on vulcan
             vulcan-builder-ssh-key = {};
-            # yescrypt hashes for users.users.*.hashedPasswordFile, decrypted
-            # before the activation script writes /etc/shadow
-            "users/ryan-password-hash".neededForUsers = true;
-            "users/root-password-hash".neededForUsers = true;
           }
           // lib.genAttrs [
             "anthropic-api-key"
@@ -211,6 +207,7 @@
             ".local/share/pnpm"
           ];
       };
+      login-passwords.enable = true;
       sudo-rs.enable = true;
       printing = {
         enable = true;
@@ -441,18 +438,5 @@
     fsType = "zfs";
     options = ["zfsutil"];
     neededForBoot = true;
-  };
-
-  # Passwords live in sops, so a reinstall restores them and `passwd` changes
-  # are reverted at the next activation: rotate them in secrets.yaml instead.
-  # Immutable users are the only way hashedPasswordFile reaches an account
-  # that already exists. root needs its own hash, or it is locked and
-  # sulogin refuses the rescue and emergency targets.
-  users = {
-    mutableUsers = false;
-    users = {
-      ${config.user.name}.hashedPasswordFile = config.sops.secrets."users/ryan-password-hash".path;
-      root.hashedPasswordFile = config.sops.secrets."users/root-password-hash".path;
-    };
   };
 }

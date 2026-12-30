@@ -111,6 +111,8 @@ Uses SOPS with age encryption. Keys configured in `.sops.yaml`. Access secrets i
 config.sops.secrets.<name>.path
 ```
 
+**Login passwords:** `modules.services.login-passwords` sets root's and ryan's passwords on every NixOS host from yescrypt hashes under `users/` in that host's `secrets.yaml`. Users are immutable there, so `passwd` changes are reverted at the next activation. The readable passwords for the servers live in 1Password as `<host> console login`; to rotate one, change it there, replace the hash (`mkpasswd -m yescrypt`) with `sops edit`, and deploy.
+
 ### Theme System
 
 Base16 theming via `modules.themes.active`. Generates JSON/SCSS globals consumed by applications. Set per-host:
