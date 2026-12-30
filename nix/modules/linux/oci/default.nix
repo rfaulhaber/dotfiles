@@ -452,8 +452,10 @@ in {
         the container on the host's connection without any error.
 
         A media app belongs here if it fetches files from the internet
-        (Transmission, Prowlarr, Bazarr). One that only controls other apps
-        (Radarr, Seerr) does not.
+        (Transmission, Prowlarr, Bazarr). Radarr and Sonarr do when they have
+        a Usenet client: Prowlarr redirects those grabs to the indexer, so
+        they download the .nzb themselves. One that only controls other apps
+        (Seerr, Recyclarr) does not belong here.
       '';
     };
 

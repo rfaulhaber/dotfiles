@@ -26,7 +26,7 @@ Batch these into one or two messages. Skip what the user already told you.
 
 ### Networking
 
-- **Gluetun-routed?** A media app that fetches files from the internet (trackers, indexers, Soulseek, Usenet, subtitles) must go through the VPN; one that only controls other apps (Radarr, Seerr) stays outside. A fetching service is added to `modules.linux.oci.vpnOnly` on the host, which fails the build if it ever gets a network of its own, and joins gluetun's netns via `useGluetun = true`. Its host port mappings get aggregated into `_gluetunPorts` (gluetun publishes them since the joined container can't bind host ports itself).
+- **Gluetun-routed?** A media app that fetches files from the internet (trackers, indexers, Soulseek, Usenet, subtitles) must go through the VPN; one that only controls other apps (Seerr, Recyclarr) stays outside. Radarr and Sonarr count as fetching: Prowlarr redirects every Usenet grab to the indexer, so they download the `.nzb` themselves. A fetching service is added to `modules.linux.oci.vpnOnly` on the host, which fails the build if it ever gets a network of its own, and joins gluetun's netns via `useGluetun = true`. Its host port mappings get aggregated into `_gluetunPorts` (gluetun publishes them since the joined container can't bind host ports itself).
 - **Own network?** Postgres-using services historically get their own network (immich, miniflux, forgejo) so the postgres sidecar isn't accessible from the default network. Single-container services use `["default"]`.
 - **Externally tunneled via newt/Pangolin?** If the service should be reachable from the public Pangolin tunnel, its network must be in newt's `networks` list.
 - **Don't forward default port numbers**  Many services with container setups tell you to use a specific port. Atlas in particular has a lot of used ports already. You should check to see if the port is already in use in the configuration, and if it is, generate a random port number.
@@ -210,7 +210,7 @@ If the host has a ZFS-encrypted dataset backing the service:
 - Set `useGluetun = true` (if using `mkArrService`) or manually pass `--network=container:gluetun` in `extraOptions` and **omit** `--network=...` for any other network (you can only join one netns).
 - Aggregate any host ports the service exposes into `_gluetunPorts` so gluetun publishes them — the container can't bind host ports itself once joined to gluetun's netns.
 - `dependsOn = ["gluetun"];` for ordering.
-- Apps behind gluetun reach each other at `localhost:<port>`. Between them and the controllers outside (Radarr, Sonarr, Lidarr, Soularr), use container names over the internal `downloads` network: `http://radarr:7878` one way, `http://transmission:9091` the other. gluetun answers there for every name in `vpnOnly`.
+- Apps behind gluetun reach each other at `localhost:<port>`. Between them and the apps outside (Lidarr, Soularr, Seerr, Recyclarr, Requestrr), use container names over the internal `downloads` network: `http://lidarr:8686` one way, `http://radarr:7878` the other. gluetun answers there for every name in `vpnOnly`.
 
 ### Cross-cutting standards
 

@@ -18,8 +18,9 @@
       registries."localhost:2835".secret = "registry-auth/forgejo";
     };
 
-    # The apps that fetch files. Radarr, Sonarr and the rest only tell these
-    # what to do, over the internal downloads network. FlareSolverr fetches
+    # The apps that fetch files. Radarr and Sonarr count: Prowlarr redirects
+    # every Usenet grab to the indexer, so they download the .nzb themselves.
+    # Lidarr would too if it were given a Usenet client. FlareSolverr fetches
     # pages on Shelfmark's behalf, so it has to leave through the same exit.
     vpnOnly = [
       "transmission"
@@ -29,6 +30,8 @@
       "prowlarr"
       "bazarr"
       "flaresolverr"
+      "radarr"
+      "sonarr"
     ];
 
     # Containers whose outbound TLS guards more than a public page: newt's
@@ -54,14 +57,14 @@
         # gluetun's network namespace
         "gluetun"
         "prowlarr"
+        "sonarr"
+        "radarr"
         "bazarr"
         "transmission"
         "slskd"
         "flaresolverr"
         "shelfmark"
         # what drives the downloads
-        "sonarr"
-        "radarr"
         "lidarr"
         "recyclarr"
         "soularr"
@@ -123,7 +126,7 @@
         radarr = {
           enable = true;
           baseDir = "/data/apps/radarr";
-          networks = ["arr" "downloads"];
+          useGluetun = true;
           dependsOn = ["prowlarr" "transmission"];
           mediaDirs = {
             movies = "/data/movies";
@@ -135,7 +138,7 @@
         sonarr = {
           enable = true;
           baseDir = "/data/apps/sonarr";
-          networks = ["arr" "downloads"];
+          useGluetun = true;
           dependsOn = ["prowlarr" "transmission"];
           mediaDirs = {
             tv = "/data/tv";
@@ -203,7 +206,7 @@
         requestrr = {
           enable = true;
           baseDir = "/data/apps/requestrr";
-          networks = ["arr"];
+          networks = ["arr" "downloads"];
           discord = {
             monitoredChannelSecrets = ["requestrr/discord-channel-main"];
             notificationChannelSecrets = ["requestrr/discord-channel-main"];
@@ -249,7 +252,7 @@
         recyclarr = {
           enable = true;
           baseDir = "/data/apps/recyclarr";
-          networks = ["arr"];
+          networks = ["arr" "downloads"];
         };
 
         shelfmark = {
@@ -442,8 +445,9 @@
         seerr = {
           enable = true;
           baseDir = "/data/apps/seerr";
-          # default is where newt reaches it.
-          networks = ["arr" "default"];
+          # downloads is where it reaches Radarr and Sonarr; default is where
+          # newt reaches it.
+          networks = ["downloads" "default"];
         };
 
         kitchenowl = {
