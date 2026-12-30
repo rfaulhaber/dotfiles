@@ -70,8 +70,14 @@ let
       };
       isolate = mkOption {
         type = types.enum ["false" "true" "strict"];
-        default = "false";
-        description = "netavark inter-network isolation (bridge driver only). netavark >= 2.0 defaults to strict, which also drops container traffic hairpinning through host-published ports on other networks; the module default restores the pre-2.0 behavior its services assume.";
+        default = "strict";
+        description = ''
+          netavark inter-network isolation (bridge driver only). "strict" drops
+          traffic to every other podman network, "true" only to networks that
+          are isolated themselves. Neither covers ports published on the host:
+          a container still reaches those through the host's address, whichever
+          network the target is on. That needs netavark >= 2.1; 2.0 dropped it.
+        '';
       };
     };
   };
