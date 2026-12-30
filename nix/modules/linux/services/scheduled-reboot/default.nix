@@ -157,8 +157,9 @@ in {
         wantedBy = ["timers.target"];
         timerConfig = {
           OnCalendar = cfg.schedule;
-          # A slot missed while the host was off is not made up: a host just
-          # switched on has no business rebooting.
+          # A slot missed while the host was off is not made up. That alone
+          # doesn't keep the timer from firing just after boot, so the script
+          # also refuses to reboot a host that has only just come up.
           Persistent = false;
         };
       };

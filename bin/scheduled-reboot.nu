@@ -23,13 +23,17 @@ def kernel-of [system: string]: nothing -> list<string> {
     [kernel kernel-modules] | each {|name| rooted $"($system)/($name)" | path expand --strict }
 }
 
+def uptime-seconds []: nothing -> float {
+    open --raw (rooted /proc/uptime) | split row " " | first | into float
+}
+
 # Why a reboot is due, or null.
 def due-reason [max_uptime_days: int]: nothing -> any {
     # Everything is read before anything decides, so that whatever can't be read
     # is always an error.
     let booted = kernel-of /run/booted-system
     let installed = kernel-of /nix/var/nix/profiles/system
-    let days = (open --raw (rooted /proc/uptime) | split row " " | first | into float) / 86400
+    let days = (uptime-seconds) / 86400
 
     if $booted != $installed {
         "new kernel installed"
@@ -71,6 +75,12 @@ def deploy []: nothing -> any {
     if (ps-lines "args=" | any { $in =~ 'activate-rs|switch-to-configuration' }) {
         "a deploy is in progress"
     }
+}
+
+# A Pi has no clock battery, so NTP's correction at boot can carry the clock past
+# a slot missed while it was off, and the timer then fires.
+def recent-boot []: nothing -> any {
+    if (uptime-seconds) < 3600 { "up for less than an hour" }
 }
 
 def peer-dns [ip: string]: nothing -> any {
@@ -166,6 +176,7 @@ def busy-reasons [settings: record]: nothing -> list<string> {
     [
         [name, enabled, check];
         [deploy, true, { deploy }]
+        [uptime, true, { recent-boot }]
         [peer_dns, ($settings.peer_dns != null), { peer-dns $settings.peer_dns }]
         [ci_jobs, $settings.ci_jobs, { ci-jobs }]
         [nix_builds, $settings.nix_builds, { nix-builds }]

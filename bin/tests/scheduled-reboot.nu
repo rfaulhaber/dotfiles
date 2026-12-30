@@ -173,6 +173,22 @@ do {
   assert-not-due
 }
 
+print "busy: just booted"
+do {
+  new-case
+  uptime (3599 / 86400)
+  assert-skipped "up for less than an hour"
+  assert-output check "reboot due (new kernel installed), skipped: up for less than an hour"
+  assert-output status ""
+  assert equal (metrics | first) 'scheduled_reboot_due{mode="automatic"} 1'
+}
+do {
+  new-case
+  uptime (3600 / 86400)
+  new-kernel
+  assert-reboots "new kernel installed"
+}
+
 print "busy: a deploy"
 do {
   new-case
