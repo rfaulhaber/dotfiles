@@ -184,6 +184,8 @@ Each service is one file in `nix/modules/linux/oci/`, named after its `services.
 
 **Networks:** Each service joins a network named after itself, so containers can't reach each other unless a host config puts them on a shared one. Databases and Redis sit on an internal `<service>_db` network with only their app. An app behind a Pangolin tunnel needs its network in newt's `networks` on that host.
 
+**LAN access:** Containers may open connections to the internet, but `modules.linux.oci.lanFilter` (atlas, vulcan) covers everything private: LAN and netbird addresses, the host itself, and other apps' published ports. Whatever a container needs there goes in its network's `lanAccess` in the host config, including addresses set in an app's own UI. With `enforce` off, unlisted connections go through and are logged; read them in Loki with `{job="systemd-journal", unit=""} |= "oci-lan"`.
+
 **ZFS integration:** When `modules.linux.oci.zfs.enable = true` with a `pool` set, service modules that declare host paths auto-register datasets via `_managedPaths`, which are then materialized by `modules.services.zfs.datasets`. Services gain an ordering dependency on `zfs-manage-datasets.service`.
 
 **Service helpers:** Service modules should build their systemd unit via `config.modules.linux.oci.lib.mkServiceConfig { networks, volumes, ... }` to inherit the root-target wiring, restart policy, and network/volume dependencies.

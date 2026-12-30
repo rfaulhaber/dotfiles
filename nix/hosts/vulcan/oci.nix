@@ -9,6 +9,9 @@
       enable = true;
       pool = "zroot";
     };
+    # Logging only: `enforce` drops what the logs show. Nothing here needs an
+    # exception.
+    lanFilter.enable = true;
     registryAuth = {
       enable = true;
       # The same forgejo registry atlas reaches as localhost:2835, here via
