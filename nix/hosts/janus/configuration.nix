@@ -47,6 +47,7 @@ in {
         # to the wt0 interface below so node_exporter isn't exposed to the
         # public internet on janus's ens3.
       };
+      scheduled-reboot.enable = true;
       ssh = {
         enable = true;
         server = {

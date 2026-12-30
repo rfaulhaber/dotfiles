@@ -52,6 +52,7 @@
         };
         loki.extraLabels.role = "ci-aarch64";
       };
+      scheduled-reboot.enable = true;
       ssh = {
         enable = true;
         server = {

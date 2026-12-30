@@ -55,6 +55,10 @@ in {
         };
         loki.extraLabels.role = "dns-primary";
       };
+      scheduled-reboot = {
+        enable = true;
+        checks.peerDns = "192.168.0.77";
+      };
       ssh = {
         enable = true;
         server = {
