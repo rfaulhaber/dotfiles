@@ -163,9 +163,9 @@
         nixosConfigurations = let
           mkHost = lib.my.mkNixOSHost;
         in {
-          hyperion =
-            mkHost ./nix/hosts/hyperion/configuration.nix {
-            };
+          hyperion = mkHost ./nix/hosts/hyperion/configuration.nix {
+            overlays = [(import ./nix/overlays/codegraph_20261230.nix)];
+          };
           atlas = mkHost ./nix/hosts/atlas/configuration.nix {
             overlays = [(import ./nix/overlays/smartctl_exporter_20261205)];
           };
@@ -187,7 +187,9 @@
           };
         };
         darwinConfigurations = {
-          eos = lib.my.mkDarwinHost ./nix/hosts/eos/configuration.nix {};
+          eos = lib.my.mkDarwinHost ./nix/hosts/eos/configuration.nix {
+            overlays = [(import ./nix/overlays/codegraph_20261230.nix)];
+          };
         };
         deploy = {
           sshUser = "ryan";
@@ -346,6 +348,7 @@
       in {
         _module.args.pkgs = import inputs.nixpkgs {
           inherit system;
+          overlays = [(import ./nix/overlays/codegraph_20261230.nix)];
         };
         formatter = pkgs.alejandra;
 
