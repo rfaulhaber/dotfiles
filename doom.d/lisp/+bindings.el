@@ -28,6 +28,14 @@
 (map! :leader "b o"   #'self/new-buffer-with-mode)
 (map! :leader "TAB p" #'self/projectile-open-project-in-new-workspace)
 
+(map! :leader
+      (:prefix ("o l" . "agents")
+       :desc "Agent shell"          "l" #'agent-shell
+       :desc "New agent shell"      "n" #'agent-shell-new-shell
+       :desc "Compose prompt"       "c" #'agent-shell-prompt-compose
+       :desc "Quick prompt"         "q" #'agent-shell-quick-prompt
+       :desc "List agent shells"    "b" #'agent-shell-list-buffers))
+
 (map! (:when (featurep :system 'macos)
         "<apps>" #'execute-extended-command))
 

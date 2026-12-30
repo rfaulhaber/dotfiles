@@ -20,6 +20,7 @@
     ./project-notes
     ./sops
     ./steam
+    ./t3code
     ./zellij
   ];
 }

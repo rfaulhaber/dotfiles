@@ -48,6 +48,8 @@
       [
         "https://install.determinate.systems"
         "https://nix-community.cachix.org"
+        # The llm-agents flake (T3 Code)
+        "https://cache.numtide.com"
       ]
       ++ lib.optionals isLinux linuxOnlySubstituters
       ++ lib.optionals isDarwin darwinOnlySubstituters
@@ -57,6 +59,7 @@
     [
       "cache.flakehub.com-3:hJuILl5sVK4iKm86JzgdXW12Y2Hwd5G07qKtHTOcDCM="
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
+      "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
       "nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI="
       "niri.cachix.org-1:Wv0OmO7PsuocRKzfDoJ3mulSl7Z6oezYhGhR+3W2964="
       "vulcan.lan-2:PjPuwuwj0doS/q0fZzCMWnkIzq2PGiIih0nCahtV/zI="

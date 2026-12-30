@@ -90,6 +90,16 @@
 (after! emacs-everywhere
   (setq emacs-everywhere-mode-initial-map nil))
 
+;; agent-shell
+(setq agent-shell-preferred-agent-config 'claude-code)
+
+(after! agent-shell
+  ;; The adapter otherwise runs nixpkgs' Claude Code, which lags the installed
+  ;; one and skips its launcher, where the MCP servers get their credentials.
+  (when-let* ((claude (executable-find "claude")))
+    (setq agent-shell-anthropic-claude-environment
+          (list (concat "CLAUDE_CODE_EXECUTABLE=" claude)))))
+
 ;; lookup/documentation advice
 (advice-add '+lookup/documentation :around #'self/lookup-open-link-like-object)
 

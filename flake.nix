@@ -49,6 +49,10 @@
       flake = false;
     };
 
+    # T3 Code, which nixpkgs updates less often. nixpkgs is deliberately not
+    # followed: the flake's binary cache only holds builds against its own.
+    llm-agents.url = "github:numtide/llm-agents.nix";
+
     # TODO consider using stylix
     # currently, a wallpaper is required with stylix. this is problematic
     # because I do not need to set a wallpaper in my config

@@ -37,6 +37,8 @@
       alejandra
       ast-grep
       clang # several packages need a C compiler available
+      # agent-shell talks to Claude Code through this adapter
+      claude-agent-acp
       cmake
       direnv
       djvulibre

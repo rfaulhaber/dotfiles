@@ -66,7 +66,7 @@
 (package! realgud-lldb)
 (package! nix-ts-mode)
 (package! terraform-mode)
-(package! gptel :recipe (:nonrecursive t))
+(package! agent-shell)
 (package! age)
 (package! agenix)
 (package! sops)
