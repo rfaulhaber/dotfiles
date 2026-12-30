@@ -405,10 +405,10 @@ for state in ["exit 1" "echo inactive; kill -KILL $$"] {
 }
 
 print "checks fail safe: zpool"
-do {
+for body in ["exit 1" "exit 0"] {
   new-case
   configure {scrub: true}
-  stub zpool "exit 1"
+  stub zpool $body
   assert-skipped "could not check scrub"
 }
 
@@ -466,6 +466,29 @@ do {
   assert equal (reboots) 0
 }
 
+print "check looks for what is in the way when nothing is due"
+do {
+  new-case
+  assert-output check "no reboot due, nothing in the way"
+}
+do {
+  new-case
+  configure {ci_jobs: true, scrub: true}
+  processes "Runner.Worker"
+  stub zpool "echo '  scan: scrub in progress since Wed Dec 30 06:00:00 2026'"
+  assert-output check "no reboot due; in the way: a CI job is running; a scrub or resilver is running"
+  assert equal (reboots) 0
+}
+
+print "run checks nothing when nothing is due"
+do {
+  new-case
+  configure {peer_dns: "192.0.2.53"}
+  stub dig $"touch '($env.CASE)/dig-calls'; echo 192.0.2.1"
+  assert-not-due
+  assert not ($env.CASE | path join dig-calls | path exists)
+}
+
 print "manual"
 do {
   new-case
@@ -514,6 +537,30 @@ do {
   configure {manual: true}
   assert-output status ""
   assert equal (metrics) ['scheduled_reboot_due{mode="manual"} 0']
+}
+
+print "a host rebooted by hand has no due date"
+do {
+  new-case
+  configure {manual: true}
+  new-kernel
+  let due_since = (under-root /var/lib/scheduled-reboot/due-since)
+  mkdir ($due_since | path dirname)
+  (date now) - 20day | format date "%s" | save $due_since
+  assert-output status ""
+  assert equal (metrics) ['scheduled_reboot_due{mode="manual"} 1']
+  assert not ($due_since | path exists)
+
+  # Its two weeks start when it is given a schedule.
+  configure {}
+  let before = (date now | format date "%s" | into int)
+  assert-output status ""
+  let since = (open --raw $due_since | into int)
+  assert ($since >= $before and $since <= $before + 60) $"due since ($since)"
+  assert equal (metrics) [
+    'scheduled_reboot_due{mode="automatic"} 1'
+    $'scheduled_reboot_due_since_timestamp_seconds{mode="automatic"} ($since)'
+  ]
 }
 
 print "an unreadable due date is replaced"

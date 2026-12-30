@@ -1,9 +1,9 @@
 #!/usr/bin/env nu
 
 # Reboots a server when a reboot is due and nothing is running that it would
-# interrupt. `run` does that, `check` prints the same decision without
-# rebooting, and `status` writes the metrics node_exporter publishes. The
-# settings are in the JSON file named by $env.SCHEDULED_REBOOT_CONFIG, and
+# interrupt. `run` does that, `check` prints the decision and what is in the way
+# without rebooting, and `status` writes the metrics node_exporter publishes.
+# The settings are in the JSON file named by $env.SCHEDULED_REBOOT_CONFIG, and
 # $env.SCHEDULED_REBOOT_ROOT prefixes every path read or written.
 
 def fail [message: string] {
@@ -77,8 +77,9 @@ def deploy []: nothing -> any {
     }
 }
 
-# A Pi has no clock battery, so NTP's correction at boot can carry the clock past
-# a slot missed while it was off, and the timer then fires.
+# pallas and hecate have no battery-backed clock, so NTP's correction at boot can
+# carry the clock past a slot missed while they were off, and the timer then
+# fires.
 def recent-boot []: nothing -> any {
     if (uptime-seconds) < 3600 { "up for less than an hour" }
 }
@@ -113,9 +114,11 @@ def backup []: nothing -> any {
 }
 
 def scrub []: nothing -> any {
-    if (read-output [zpool status]) =~ '(scrub|resilver) in progress' {
-        "a scrub or resilver is running"
+    let status = read-output [zpool status]
+    if ($status | str trim | is-empty) {
+        error make {msg: "zpool printed no status"}
     }
+    if $status =~ '(scrub|resilver) in progress' { "a scrub or resilver is running" }
 }
 
 # Devices are compared rather than paths because containers see the same files
@@ -196,10 +199,20 @@ def busy-reasons [settings: record]: nothing -> list<string> {
 }
 
 # The reason to reboot now. When there is none, prints why and returns null.
-def clear-to-reboot [settings: record]: nothing -> any {
+# What is in the way of a reboot that isn't due is only looked for on request.
+def clear-to-reboot [settings: record, --report-busy]: nothing -> any {
     let due = due-reason $settings.max_uptime_days
     if $due == null {
-        print "no reboot due"
+        if not $report_busy {
+            print "no reboot due"
+            return null
+        }
+        let busy = busy-reasons $settings
+        if ($busy | is-empty) {
+            print "no reboot due, nothing in the way"
+        } else {
+            print $"no reboot due; in the way: ($busy | str join '; ')"
+        }
         return null
     }
     let busy = busy-reasons $settings
@@ -249,10 +262,10 @@ def "main run" [] {
     }
 }
 
-# Print what `run` would decide, without rebooting.
+# Print what `run` would decide, and what is in the way, without rebooting.
 def "main check" [] {
     require-root
-    let due = clear-to-reboot (load-settings)
+    let due = clear-to-reboot --report-busy (load-settings)
     if $due != null {
         print $"reboot due \(($due)), nothing in the way"
     }
@@ -268,9 +281,11 @@ def "main status" [] {
     let labels = if $settings.manual { '{mode="manual"}' } else { '{mode="automatic"}' }
     mkdir $metrics
 
-    let samples = if $due == null {
+    # Only a host on a schedule can be overdue, and one that has just been given a
+    # schedule starts counting then.
+    let samples = if $due == null or $settings.manual {
         rm --force $due_since
-        [$"scheduled_reboot_due($labels) 0"]
+        [$"scheduled_reboot_due($labels) ($due != null | into int)"]
     } else {
         if (recorded-time $due_since) == null {
             date now | format date "%s" | write-atomically $due_since
