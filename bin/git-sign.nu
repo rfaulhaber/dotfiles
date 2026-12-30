@@ -35,6 +35,19 @@ def commits [revs: list<string>]: nothing -> table<id: string, parents: list<str
   }
 }
 
+# The unpushed commits that signing the given refs would rewrite: unsigned ones
+# and their descendants.
+def stale-commits [refs: list<string>]: nothing -> list<any> {
+  commits [...$refs --not --remotes]
+  | reduce --fold [] {|commit, stale|
+    if $commit.signed and ($commit.parents | all { $in not-in $stale.id? }) {
+      $stale
+    } else {
+      $stale | append $commit
+    }
+  }
+}
+
 # `author Some Name <mail> 1600000000 +0530` as the environment git reads it from.
 def identity [headers: list<string>, role: string]: nothing -> record {
   let who = $headers
@@ -122,14 +135,7 @@ def main [
     {ref: $ref, id: ($tip.stdout | str trim)}
   }
 
-  let stale = commits [...$tips.ref --not --remotes]
-  | reduce --fold [] {|commit, stale|
-    if $commit.signed and ($commit.parents | all { $in not-in $stale.id? }) {
-      $stale
-    } else {
-      $stale | append $commit
-    }
-  }
+  let stale = stale-commits $tips.ref
   if ($stale | is-empty) {
     print "nothing to sign"
     return
@@ -167,6 +173,21 @@ def main [
   | where {|ref| $ref.id in ($done | columns) or $ref.peeled in ($done | columns) }
   if ($left | is-not-empty) {
     print -e $"still on the unsigned commits: ($left.name | str join ', ')"
+  }
+}
+
+# Branches with something to sign, as the `value<tab>description` lines that
+# carapace reads completions from.
+def "main complete-branches" [] {
+  # A branch is worth signing exactly when its tip would be rewritten.
+  let stale = stale-commits [--branches] | get id?
+  # refname:short would print heads/<name> for a branch that shares a tag's name.
+  let branches = ^git for-each-ref --format="%(objectname)%09%(refname:lstrip=2)%09%(contents:subject)" refs/heads
+  | lines
+  | split column --number 3 "\t" id name subject
+  | where id in $stale
+  for branch in $branches {
+    print $"($branch.name)\t($branch.subject | str replace --all "\t" ' ')"
   }
 }
 

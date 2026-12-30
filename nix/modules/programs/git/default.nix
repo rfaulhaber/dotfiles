@@ -2,6 +2,8 @@
   config,
   lib,
   pkgs,
+  isLinux,
+  isDarwin,
   ...
 }: let
   inherit (lib) mkEnableOption mkOption types mkIf optionals;
@@ -10,6 +12,13 @@
   gitSign =
     builtins.readFile ../../../../bin/git-sign.nu
     |> lib.my.writeNushellScriptBin pkgs "git-sign";
+
+  # carapace completes `git sign` from the spec of the `git-sign` command.
+  carapaceSpec.source = (pkgs.formats.yaml {}).generate "git-sign.yaml" {
+    name = "git-sign";
+    description = "Sign the unpushed commits on branches";
+    completion.positionalany = ["$(${gitSign}/bin/git-sign complete-branches) ||| $filterargs"];
+  };
 in {
   options.modules.programs.git = {
     enable = mkEnableOption false;
@@ -68,6 +77,10 @@ in {
         options.line-numbers = true;
       };
     };
+
+    home.configFile."carapace/specs/git-sign.yaml" = mkIf isLinux carapaceSpec;
+    # Without XDG_CONFIG_HOME, which eos doesn't set, carapace looks here on macOS.
+    home.file."Library/Application Support/carapace/specs/git-sign.yaml" = mkIf isDarwin carapaceSpec;
 
     user.packages = [gitSign] ++ optionals cfg.useJJ [pkgs.jujutsu];
   };

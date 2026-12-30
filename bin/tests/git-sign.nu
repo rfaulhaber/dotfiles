@@ -317,5 +317,25 @@ do {
   assert ($tag_only.stderr | str contains "git sign <branch>") $tag_only.stderr
 }
 
+print "completes only the branches with something to sign"
+do {
+  cd (new-repo completion)
+  ^git branch pushed
+  ^git switch -q -c done
+  commit one --signed
+  ^git switch -q -c feat/buried main
+  commit two
+  commit "three\twith a tab" --signed
+  ^git switch -q -c plain main
+  commit four
+  # A tag of the same name makes git's own short form of the branch ambiguous.
+  ^git tag plain main
+  let result = (^nu $script complete-branches | complete)
+  assert equal $result.exit_code 0 $result.stderr
+  assert equal ($result.stdout | lines) ["feat/buried\tthree with a tab" "plain\tfour"]
+  assert equal (sign feat/buried plain).exit_code 0
+  assert equal (^nu $script complete-branches | complete).stdout ""
+}
+
 rm -r $tmp
 print "ok"
