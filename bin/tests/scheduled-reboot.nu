@@ -165,7 +165,7 @@ print "long uptime"
 do {
   new-case
   uptime 30
-  assert-reboots "up 30 days"
+  assert-reboots "up for 30 days"
 }
 do {
   new-case
@@ -334,11 +334,17 @@ case \"$last\" in */.) exec '($real_stat)' \"$@\" ;; *) echo 1 ;; esac"
 }
 
 print "checks fail safe: ps"
-do {
+for body in ["exit 1" "exit 0"] {
   new-case
   configure {ci_jobs: true, nix_builds: true}
-  stub ps "exit 1"
+  stub ps $body
   assert-skipped "could not check deploy; could not check ci_jobs; could not check nix_builds"
+}
+do {
+  new-case
+  configure {nix_builds: true}
+  "" | save --force ($env.CASE | path join users)
+  assert-skipped "could not check nix_builds"
 }
 
 print "checks fail safe: Wolf"
@@ -414,6 +420,16 @@ do {
   assert-skipped "could not check open_files"
 }
 
+print "checks fail safe: a scan that fails without saying why"
+do {
+  new-case
+  configure {open_files_under: [/mnt/media/movies]}
+  stub find "exit 1"
+  assert-skipped "could not check open_files"
+  let result = (sched check)
+  assert ($result.stderr | str contains "find exited 1") $result.stderr
+}
+
 print "processes that exit during the scan are not errors"
 do {
   new-case
@@ -482,6 +498,23 @@ do {
   configure {manual: true}
   assert-output status ""
   assert equal (metrics) ['scheduled_reboot_due{mode="manual"} 0']
+}
+
+print "an unreadable due date is replaced"
+for junk in ["" "garbage" 0x[00 00 00] 0x[ff fe 00]] {
+  new-case
+  new-kernel
+  let due_since = (under-root /var/lib/scheduled-reboot/due-since)
+  mkdir ($due_since | path dirname)
+  $junk | save $due_since
+  let before = (date now | format date "%s" | into int)
+  assert-output status ""
+  let since = (open --raw $due_since | into binary | decode utf-8 | into int)
+  assert ($since >= $before and $since <= $before + 60) $"($junk | to nuon) was read as ($since)"
+  assert equal (metrics) [
+    'scheduled_reboot_due{mode="automatic"} 1'
+    $'scheduled_reboot_due_since_timestamp_seconds{mode="automatic"} ($since)'
+  ]
 }
 
 print "missing profile"

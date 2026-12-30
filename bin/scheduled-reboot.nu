@@ -34,7 +34,7 @@ def due-reason [max_uptime_days: int]: nothing -> any {
     if $booted != $installed {
         "new kernel installed"
     } else if $days >= $max_uptime_days {
-        $"up ($days | math floor) days"
+        $"up for ($days | math floor) days"
     }
 }
 
@@ -57,13 +57,18 @@ def read-output [command: list<string>]: nothing -> string {
     $result.stdout
 }
 
-def command-lines []: nothing -> list<string> {
+def ps-lines [column: string]: nothing -> list<string> {
     # ps otherwise cuts lines to $env.COLUMNS, which can hide what is matched.
-    read-output [ps -ww -eo "args="] | lines
+    let lines = read-output [ps -ww -eo $column] | lines
+    # ps always lists at least itself.
+    if ($lines | is-empty) {
+        error make {msg: "ps listed no processes"}
+    }
+    $lines
 }
 
 def deploy []: nothing -> any {
-    if (command-lines | any { $in =~ 'activate-rs|switch-to-configuration' }) {
+    if (ps-lines "args=" | any { $in =~ 'activate-rs|switch-to-configuration' }) {
         "a deploy is in progress"
     }
 }
@@ -78,11 +83,11 @@ def peer-dns [ip: string]: nothing -> any {
 }
 
 def ci-jobs []: nothing -> any {
-    if (command-lines | any { $in =~ 'Runner\.Worker' }) { "a CI job is running" }
+    if (ps-lines "args=" | any { $in =~ 'Runner\.Worker' }) { "a CI job is running" }
 }
 
 def nix-builds []: nothing -> any {
-    if (read-output [ps -eo "user:32="] | lines | any { $in starts-with "nixbld" }) {
+    if (ps-lines "user:32=" | any { $in starts-with "nixbld" }) {
         "a Nix build is running"
     }
 }
@@ -127,8 +132,10 @@ def open-files [paths: list<string>]: nothing -> any {
     # open reads as a loop. Any other complaint means a file went unexamined.
     let harmless = ': No such (file or directory|process)$|File system loop detected'
     let unexplained = $scan.stderr | lines | where $it !~ $harmless
-    if $scan.exit_code != 0 and ($unexplained | is-not-empty) {
-        error make {msg: $"find failed: ($unexplained.0)"}
+    # A failure that names nothing could have skipped anything.
+    if $scan.exit_code != 0 and (($scan.stderr | is-empty) or ($unexplained | is-not-empty)) {
+        let complaint = $unexplained | get --optional 0 | default "no error message"
+        error make {msg: $"find exited ($scan.exit_code): ($complaint)"}
     }
 
     let devices = $scan.stdout | lines | uniq
@@ -198,6 +205,14 @@ def require-root [] {
     }
 }
 
+# When a reboot first became due, or null if the file holds no readable time.
+def recorded-time [path: string]: nothing -> any {
+    if ($path | path exists) {
+        # Decoded first, since `into int` reads non-UTF-8 bytes as a number.
+        try { open --raw $path | into binary | decode utf-8 | into int }
+    }
+}
+
 # Renames into place, so that a reader never sees half a file.
 def write-atomically [path: string]: string -> nothing {
     let partial = $"($path).tmp"
@@ -246,10 +261,10 @@ def "main status" [] {
         rm --force $due_since
         [$"scheduled_reboot_due($labels) 0"]
     } else {
-        if not ($due_since | path exists) {
+        if (recorded-time $due_since) == null {
             date now | format date "%s" | write-atomically $due_since
         }
-        let since = open --raw $due_since | into int
+        let since = recorded-time $due_since
         [
             $"scheduled_reboot_due($labels) 1"
             $"scheduled_reboot_due_since_timestamp_seconds($labels) ($since)"
