@@ -14,6 +14,10 @@ in {
     upstream = "${atlas}:8089";
     displayName = "Calibre-Web";
   };
+  bookorbit = {
+    upstream = "${atlas}:7352";
+    displayName = "BookOrbit";
+  };
   jellyfin = {
     upstream = "${vulcan}:8096";
     displayName = "Jellyfin";
