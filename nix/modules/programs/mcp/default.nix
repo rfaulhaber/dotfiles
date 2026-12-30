@@ -294,6 +294,14 @@ in {
             prefix = "Bearer ";
           };
         };
+        # A general-purpose shell, so an agent's own shell permission rules do
+        # not cover it. Claude gets matching deny rules in `deniedTools`;
+        # opencode allows MCP tools by default, which would sidestep its
+        # `permission.bash` prompts. It loads the user's nushell config.
+        nushell = {
+          command = getExe pkgs.nushell;
+          args = ["--mcp"];
+        };
         # Vikunja's built-in server (2.9.0+). It refuses session JWTs, so
         # the secret must be an API token with the `mcp:access` scope, made
         # under Settings → MCP; the tools listed follow the token's scopes.

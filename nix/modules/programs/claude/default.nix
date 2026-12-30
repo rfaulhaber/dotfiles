@@ -105,6 +105,9 @@ in {
         "Bash(git push*--no-verify*)"
         "Bash(git -C * push*--no-verify*)"
         "Bash(jj git push*)"
+        # `Bash(...)` rules never see the nushell MCP server's shell.
+        "mcp__plugin_hm_nushell__evaluate(input:*git*push*--no-verify*)"
+        "mcp__plugin_hm_nushell__evaluate(input:*jj git push*)"
         "mcp__plugin_hm_github__push_files"
         "mcp__plugin_hm_github__create_or_update_file"
         "mcp__plugin_hm_github__delete_file"

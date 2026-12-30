@@ -120,6 +120,7 @@
           opencode = true;
         };
         ebay.agents.claude = true;
+        nushell.agents.claude = true;
         vikunja.agents.claude = true;
       };
       project-notes.enable = true;

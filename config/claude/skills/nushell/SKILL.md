@@ -59,7 +59,21 @@ same in either shell. Within that work, Nushell earns its place for structured d
 - File finding: `find`, `fd`
 - Large files where streaming matters
 
-Invoke it as `nu -c '<command>'`:
+**Through the MCP server.** When `mcp__plugin_hm_nushell__evaluate` is available, use it for the
+structured-data work above and to try a command before handing it to the user. It needs no bash
+quoting around the Nushell code, and it returns structured values and parse errors with positions.
+
+- It is one long-lived session with the user's config loaded. `let` variables, `$env` changes and
+  `cd` persist between calls, so use absolute paths rather than relying on the current directory.
+- Every result is kept in `$history.<history_index>`. Slice that instead of rerunning a slow command.
+- Its environment is the one Claude started with. Changing directory does not load that project's
+  direnv environment, so project tools belong in the Bash tool.
+- `evaluate` runs what it is given. To check code with side effects without running it, use
+  `nu-check --debug <file>`, or `'<code>' | nu-check --debug` for a snippet.
+- Calls run one at a time, and one that passes two minutes becomes a background job whose result
+  arrives through `job recv`.
+
+**From the Bash tool**, or when the server is not available, invoke it as `nu -c '<command>'`:
 
 ```bash
 # Structured data

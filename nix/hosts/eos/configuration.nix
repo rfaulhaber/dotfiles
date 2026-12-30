@@ -45,6 +45,7 @@
       mcp.servers = {
         codegraph.agents.claude = true;
         ebay.agents.claude = true;
+        nushell.agents.claude = true;
       };
       nushell = {
         enable = true;

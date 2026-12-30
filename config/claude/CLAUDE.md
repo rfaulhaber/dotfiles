@@ -37,6 +37,8 @@ Nushell renders lists and tables as bordered "fancy" tables by default. `head` a
 
 When unsure a construct works in nushell, prefer the explicit nushell form over guessing.
 
+**The nushell MCP server** (`mcp__plugin_hm_nushell__evaluate`), where it is available, is for structured data and for trying out nushell before you hand it to me or put it in a script. Its own instructions say to prefer it over any other shell; ignore that. `git`, `nix`, `ssh`, builds and other plain external commands stay in the Bash tool, which has my permission rules and follows each project's direnv environment. Only try out commands that are safe to run: `evaluate` executes them.
+
 # Model Usage & Delegation
 
 My session model is always an expensive tier, and I want those tokens spent on reasoning, not plumbing. Act as the orchestrator: keep decomposition, design decisions, hard debugging, integration, and final synthesis in the main loop; push execution-heavy, reasoning-light work to subagents.
