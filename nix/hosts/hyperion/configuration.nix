@@ -135,7 +135,10 @@
         enable = true;
         openrouterApiKeySecret = "openrouter-opencode-api-key";
       };
-      t3code.enable = true;
+      t3code = {
+        enable = true;
+        scaleFactor = 1.5;
+      };
     };
     services = {
       zfs = {
