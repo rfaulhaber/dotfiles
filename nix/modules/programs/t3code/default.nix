@@ -3,12 +3,13 @@
   lib,
   pkgs,
   inputs,
+  isDarwin,
   ...
 }: let
   cfg = config.modules.programs.t3code;
-  # Wrapped in place rather than through a new launcher: the app registers its
-  # t3code:// handler with the absolute path of this binary, so a flag added
-  # anywhere else would be missing when a link starts it.
+  # Wrapped in place rather than through a new launcher: on Linux the app
+  # registers its t3code:// handler with the absolute path of this binary, so a
+  # flag added anywhere else would be missing when a link starts it.
   package =
     if cfg.scaleFactor == null
     then cfg.package
@@ -47,10 +48,11 @@ in {
       default = null;
       example = 1.5;
       description = ''
-        Scale of the desktop app's interface, for HiDPI outputs the compositor
-        runs at scale 1. Null passes no scale, but the app remembers the last
-        one it was given in ~/.t3/userdata/linux-device-scale-factor; delete
-        that file as well to follow the compositor's scale again.
+        (Linux only) Scale of the desktop app's interface, for HiDPI outputs
+        the compositor runs at scale 1. Null passes no scale, but the app
+        remembers the last one it was given in
+        ~/.t3/userdata/linux-device-scale-factor; delete that file as well to
+        follow the compositor's scale again.
       '';
     };
   };
@@ -60,5 +62,14 @@ in {
       package
       package.desktop
     ];
+
+    # Finder and Launchpad don't look in the user profile.
+    home.file.t3codeApp = let
+      app = "${package.unwrapped.appName}.app";
+    in
+      lib.mkIf isDarwin {
+        source = "${package.desktop}/Applications/${app}";
+        target = "${config.user.home}/Applications/${app}";
+      };
   };
 }
