@@ -60,7 +60,15 @@ let
   };
 
   # Network option type
-  networkOpts = {name, ...}: {
+  networkOpts = {
+    name,
+    config,
+    ...
+  }: {
+    # The filter rules for a network's exceptions have to name its bridge.
+    # Interface names stop at 15 characters.
+    config.interfaceName = mkIf (config.lanAccess != []) (mkDefault "podman-${substring 0 8 name}");
+
     options = {
       enable = mkEnableOption "network ${name}";
       driver = mkOption {
@@ -105,7 +113,42 @@ let
         description = ''
           Fixed name for the bridge, for firewall rules that single it out.
           podman otherwise numbers bridges in creation order. The prefix keeps
-          it covered by rules written for podman+.
+          it covered by rules written for podman+. Set by default on networks
+          with lanAccess, from the network's name.
+        '';
+      };
+      lanAccess = mkOption {
+        type = types.listOf (types.submodule {
+          options = {
+            address = mkOption {
+              type = types.either (types.enum ["host"]) (types.strMatching "[0-9]+(\\.[0-9]+){3}(/[0-9]+)?");
+              example = "192.168.0.0/24";
+              description = ''
+                IPv4 address or CIDR range as the container dials it, or
+                "host" for processes on this host reached through any of its
+                addresses, host.containers.internal included. Ports published
+                by another container don't count as "host"; list the host's
+                own address for those.
+              '';
+            };
+            tcpPorts = mkOption {
+              type = types.listOf types.port;
+              default = [];
+              description = "TCP ports allowed at the address.";
+            };
+            udpPorts = mkOption {
+              type = types.listOf types.port;
+              default = [];
+              description = "UDP ports allowed at the address.";
+            };
+          };
+        });
+        default = [];
+        description = ''
+          Private destinations containers on this network may open connections
+          to while modules.linux.oci.lanFilter is on. DNS through podman's
+          resolver always works and needs no entry. A container on several
+          networks, such as newt, can use the entries of each.
         '';
       };
       isolate = mkOption {
@@ -117,6 +160,7 @@ let
           are isolated themselves. Neither covers ports published on the host:
           a container still reaches those through the host's address, whichever
           network the target is on. That needs netavark >= 2.1; 2.0 dropped it.
+          modules.linux.oci.lanFilter is what limits those.
         '';
       };
     };
@@ -277,6 +321,7 @@ in {
     ./job-ops.nix
     ./kept.nix
     ./kitchenowl.nix
+    ./lan-filter.nix
     ./lidarr.nix
     ./linkding.nix
     ./loki.nix
@@ -634,7 +679,15 @@ in {
         assertion = config.virtualisation.oci-containers.containers ? ${name};
         message = "modules.linux.oci.hostTrustStore.${name}: no container named '${name}' is defined.";
       })
-      cfg.hostTrustStore;
+      cfg.hostTrustStore
+      ++ [
+        (let
+          names = filter (n: n != null) (mapAttrsToList (_: n: n.interfaceName) enabledNetworks);
+        in {
+          assertion = allUnique names;
+          message = "modules.linux.oci.networks: two networks share a bridge name (${concatStringsSep " " names}). Set interfaceName on one.";
+        })
+      ];
 
     virtualisation.podman = {
       enable = true;

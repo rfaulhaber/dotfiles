@@ -2,7 +2,10 @@
   config,
   lib,
   ...
-}: {
+}: let
+  lan = lib.mapAttrs (_: h: h.address) (import ../../modules/ssh/fleet.nix).hosts;
+  inherit (lib.importJSON ../janus/ips.json) netbirdOverlay;
+in {
   modules.linux.oci = {
     enable = true;
 
@@ -33,6 +36,72 @@
       "radarr"
       "sonarr"
     ];
+
+    # Logging only: `enforce` drops what the logs show.
+    lanFilter.enable = true;
+    # Every private address a container may dial, whether in this file or in
+    # the app's own settings.
+    networks = {
+      # Prometheus's scrape targets.
+      observability.lanAccess = let
+        inherit (config.services.prometheus.exporters) node smartctl zfs blackbox;
+        podmanExporter = config.modules.linux.oci.services.podman-exporter.port;
+      in [
+        {
+          address = "host";
+          tcpPorts = [node.port smartctl.port zfs.port blackbox.port];
+        }
+        {
+          address = lan.vulcan;
+          tcpPorts = [node.port smartctl.port zfs.port podmanExporter];
+        }
+        {
+          address = lan.pallas;
+          tcpPorts = [node.port];
+        }
+        {
+          address = lan.hecate;
+          tcpPorts = [node.port];
+        }
+        {
+          address = lan.prometheus;
+          tcpPorts = [node.port];
+        }
+        {
+          address = netbirdOverlay;
+          tcpPorts = [node.port podmanExporter];
+        }
+      ];
+      # Machine learning.
+      immich.lanAccess = [
+        {
+          address = lan.vulcan;
+          tcpPorts = [3003];
+        }
+      ];
+      # Jellyfin.
+      seerr.lanAccess = [
+        {
+          address = lan.vulcan;
+          tcpPorts = [8096];
+        }
+      ];
+      # Plex.
+      tautulli.lanAccess = [
+        {
+          address = lan.vulcan;
+          tcpPorts = [32400];
+        }
+      ];
+      # Peers have changing addresses, so all of the LAN.
+      syncthing.lanAccess = [
+        {
+          address = "192.168.0.0/24";
+          tcpPorts = [22000];
+          udpPorts = [22000];
+        }
+      ];
+    };
 
     # Containers whose outbound TLS guards more than a public page: newt's
     # tunnel control channel; services that sign users in through Pocket-ID,

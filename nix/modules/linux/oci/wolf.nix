@@ -447,6 +447,10 @@ in {
       };
     };
 
+    # Wolf starts its game sessions on podman's default network. They stream
+    # and play over the LAN, to addresses that aren't known here.
+    modules.linux.oci.lanFilter.exemptInterfaces = ["podman0"];
+
     networking.firewall = mkIf cfg.openFirewall {
       allowedTCPPorts = [
         47984 # HTTPS pairing/protocol
