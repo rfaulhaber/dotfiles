@@ -236,7 +236,10 @@
         enable = true;
         pinAtLogin = true;
       };
-      syncthing.enable = true;
+      syncthing = {
+        enable = true;
+        lanInterface = "enp5s0";
+      };
       cachix.enable = true;
       remote-builder.client = {
         enable = true;
