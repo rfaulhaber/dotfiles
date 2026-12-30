@@ -66,8 +66,4 @@ in {
     upstream = "${atlas}:5055";
     displayName = "Seerr";
   };
-  shelfmark = {
-    upstream = "${atlas}:8084";
-    displayName = "Shelfmark";
-  };
 }

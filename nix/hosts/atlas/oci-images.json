@@ -209,12 +209,6 @@
       "digest": "sha256:56feb64d0d037a343668c340f8d3a6fb87e9f773ac98e103ecbcaa06635365bd"
     }
   },
-  "shelfmark": {
-    "image": {
-      "version": "latest",
-      "digest": "sha256:6dfa08d02fa72876f3420d39ab482dbe9613a09998d00048dd9ae26b5a297267"
-    }
-  },
   "slskd": {
     "image": {
       "version": "0.26.2",

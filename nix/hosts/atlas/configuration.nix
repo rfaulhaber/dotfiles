@@ -94,7 +94,7 @@
           };
           # Book drop folders: calibre's auto-add watch and CWA's ingest dir,
           # siblings of the bandcamp importer's dataset under data/import and
-          # exposed over WebDAV by sftpgo; shelfmark delivers into calibre's.
+          # exposed over WebDAV by sftpgo.
           # Host-level rather than module-owned, like graphene-backups: the
           # folders are the user-facing contract and outlive whichever app
           # drains them. ryan:users is 1000:100, the uid every container
