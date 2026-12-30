@@ -493,9 +493,11 @@
           ruleGroups = let
             # Drive letters can move between disks on a reboot, so series are
             # keyed by serial number. For a few minutes after a swap a letter
-            # maps to two disks; those samples are dropped.
+            # maps to two disks; those samples are dropped. A disk that moves to
+            # an unused letter is on both for as long, so its series are merged
+            # with max, which unlike sum doesn't count it twice.
             disks = "group by (host, device, serial_number) (smartctl_device)";
-            bySerial = metric: "sum by (host, serial_number) (${metric} * on (host, device) group_left (serial_number) (${disks} unless on (host, device) (count by (host, device) (${disks}) > 1)))";
+            bySerial = metric: "max by (host, serial_number) (${metric} * on (host, device) group_left (serial_number) (${disks} unless on (host, device) (count by (host, device) (${disks}) > 1)))";
             growing = metric: "delta((${bySerial metric})[6h:1m]) > 0";
           in [
             {

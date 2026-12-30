@@ -97,3 +97,19 @@ tests:
         alertname: NvmeMediaErrors
         exp_alerts:
           - exp_labels: {host: atlas, serial_number: A, severity: critical}
+
+  - name: move to an unused letter
+    interval: 1m
+    input_series:
+      - series: smartctl_device{host="atlas", device="sda", serial_number="A"}
+        values: 1+0x399
+      - series: smartctl_device{host="atlas", device="sdc", serial_number="A"}
+        values: _x400 1+0x400
+      - series: smartctl_scsi_grown_defect_list{host="atlas", device="sda"}
+        values: 7+0x399
+      - series: smartctl_scsi_grown_defect_list{host="atlas", device="sdc"}
+        values: _x400 7+0x400
+    alert_rule_test:
+      - {eval_time: 401m, alertname: DiskDefectsGrowing}
+      - {eval_time: 403m, alertname: DiskDefectsGrowing}
+      - {eval_time: 450m, alertname: DiskDefectsGrowing}
