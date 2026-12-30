@@ -18,6 +18,18 @@
       registries."localhost:2835".secret = "registry-auth/forgejo";
     };
 
+    # FlareSolverr fetches pages on Shelfmark's behalf, so it has to leave
+    # through the same exit.
+    vpnOnly = [
+      "transmission"
+      "nzbget"
+      "slskd"
+      "shelfmark"
+      "prowlarr"
+      "bazarr"
+      "flaresolverr"
+    ];
+
     # Containers whose outbound TLS guards more than a public page: newt's
     # tunnel control channel; services that sign users in through Pocket-ID,
     # validating ID tokens against keys fetched from auth.3679.space across

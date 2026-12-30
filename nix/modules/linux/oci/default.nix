@@ -70,8 +70,14 @@ let
       };
       isolate = mkOption {
         type = types.enum ["false" "true" "strict"];
-        default = "false";
-        description = "netavark inter-network isolation (bridge driver only). netavark >= 2.0 defaults to strict, which also drops container traffic hairpinning through host-published ports on other networks; the module default restores the pre-2.0 behavior its services assume.";
+        default = "strict";
+        description = ''
+          netavark inter-network isolation (bridge driver only). "strict" drops
+          traffic to every other podman network, "true" only to networks that
+          are isolated themselves. Neither covers ports published on the host:
+          a container still reaches those through the host's address, whichever
+          network the target is on. That needs netavark >= 2.1; 2.0 dropped it.
+        '';
       };
     };
   };
@@ -136,6 +142,30 @@ let
       message = "modules.linux.oci._managedPaths: path '${path}' is outside pool '${zfsCfg.pool}'. Register paths under /${zfsCfg.pool}/... or extend the helper to accept an explicit dataset name.";
     })
     cfg._managedPaths;
+
+  # Judged by the arguments podman will get, so a service module that wires
+  # its networking wrongly is caught as well as a host that forgot useGluetun.
+  vpnOnlyAssertions =
+    map (name: let
+      container = config.virtualisation.oci-containers.containers.${name} or null;
+      networks =
+        filter (o: match "--net(work)?([= ].*)?" o != null) container.extraOptions
+        ++ map (n: "--network=${n}") (container.networks or []);
+    in {
+      assertion =
+        container
+        != null
+        && networks == ["--network=container:gluetun"]
+        && container.ports == [];
+      message =
+        "modules.linux.oci.vpnOnly: "
+        + (
+          if container == null
+          then "no container named '${name}' is defined."
+          else "'${name}' must run inside gluetun's network namespace and nowhere else, but it has networks [${concatStringsSep " " networks}] and published ports [${concatStringsSep " " container.ports}]. Set its useGluetun."
+        );
+    })
+    cfg.vpnOnly;
 
   # Helper to generate systemd service config for a container. Defined in
   # the outer let block so mkArrService (below, in the lib attrset) can
@@ -370,6 +400,23 @@ in {
       '';
     };
 
+    vpnOnly = mkOption {
+      type = types.listOf types.str;
+      default = [];
+      example = ["transmission"];
+      description = ''
+        Containers, by name, that may only reach the internet through gluetun.
+        The build fails unless each one runs inside gluetun's network namespace
+        and has no network or published port of its own. A service module's
+        `useGluetun` defaults to off, so without this a dropped line would put
+        the container on the host's connection without any error.
+
+        A media app belongs here if it fetches files from the internet
+        (Transmission, Prowlarr, Bazarr). One that only controls other apps
+        (Radarr, Seerr) does not.
+      '';
+    };
+
     lib = mkOption {
       type = types.attrs;
       internal = true;
@@ -540,6 +587,7 @@ in {
 
     assertions =
       optionals zfsCfg.enable managedPathAssertions
+      ++ vpnOnlyAssertions
       ++ mapAttrsToList (name: _: {
         assertion = config.virtualisation.oci-containers.containers ? ${name};
         message = "modules.linux.oci.hostTrustStore.${name}: no container named '${name}' is defined.";
