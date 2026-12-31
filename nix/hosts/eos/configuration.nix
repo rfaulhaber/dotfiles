@@ -73,6 +73,7 @@
           };
         };
       };
+      t3code.enable = true;
     };
     services = {
       gpg.enable = true;
