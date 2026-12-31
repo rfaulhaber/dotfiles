@@ -12,6 +12,7 @@
     ./ghostty
     ./git
     ./heroic
+    ./iota
     ./mcp
     ./nushell
     ./nvtop

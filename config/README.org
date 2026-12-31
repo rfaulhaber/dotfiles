@@ -5,6 +5,8 @@ Program-specific configuration, symlinked into place by the modules under
 
 - =nushell/= :: shell config, env, prompt, and per-host overrides under
   =nushell/hosts/=. Wired by =nix/modules/programs/nushell=.
+- =iota/= :: iota's =init.lua= and any Lua modules beside it that it requires.
+  Wired by =nix/modules/programs/iota=.
 - =claude/= :: Claude Code skills and agents, wired by
   =nix/modules/programs/claude=.
 

@@ -126,6 +126,7 @@ Application configs live in `/config/` and are symlinked to `~/.config/`. Notabl
 - `/generated/` - Rendered ghostty/nushell/zellij configs for hosts NOT managed by Nix (external consumers copy them; nothing in-repo reads them — see its README). Refresh with `nix build .#generated-configs`.
 - `/doom.d/` - Doom Emacs configuration
 - `/config/nushell/` - Nushell with host-specific configs in `hosts/`
+- `/config/iota/` - iota's `init.lua` and any Lua modules it requires
 - Niri (the active Wayland compositor) is configured inline in `nix/modules/linux/services/desktop/environment/niri/`, not under `/config/`
 
 ### Custom Scripts

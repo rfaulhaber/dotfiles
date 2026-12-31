@@ -115,6 +115,11 @@
       url = "github:rfaulhaber/ghostel-flake";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    iota = {
+      url = "github:rfaulhaber/iota";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.flake-parts.follows = "flake-parts";
+    };
   };
 
   outputs = inputs @ {

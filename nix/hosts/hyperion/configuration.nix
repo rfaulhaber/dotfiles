@@ -66,6 +66,7 @@
           }))
         ];
       };
+      iota.enable = true;
       direnv.enable = true;
       devenv.enable = true;
       zellij = {
