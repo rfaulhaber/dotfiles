@@ -77,12 +77,6 @@
       }
     }
   },
-  "job-ops": {
-    "image": {
-      "version": "latest",
-      "digest": "sha256:00ab910fdbb90bc05c030100e1b594d27b6211615d6c52821d87221640bf61ae"
-    }
-  },
   "kept": {
     "image": {
       "version": "1.9.12",

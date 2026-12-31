@@ -319,7 +319,6 @@ in {
     ./immich-ml.nix
     ./immich.nix
     ./jellyfin.nix
-    ./job-ops.nix
     ./kept.nix
     ./kitchenowl.nix
     ./lan-filter.nix

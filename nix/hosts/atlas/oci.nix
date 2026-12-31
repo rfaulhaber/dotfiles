@@ -144,7 +144,6 @@ in {
         bookorbit.node = true;
         immich_server.node = true;
         seerr.node = true;
-        job-ops.node = true;
         # NZBGet verifies usenet servers against its CertStore,
         # ${AppDir}/cacert.pem, not the system bundle.
         nzbget.bundlePaths = ["/app/nzbget/cacert.pem"];
@@ -461,12 +460,6 @@ in {
             enable = true;
             serverUrl = "https://auth.3679.space/.well-known/openid-configuration";
           };
-        };
-
-        job-ops = {
-          enable = true;
-          baseDir = "/data/apps/job-ops";
-          publicBaseUrl = "https://jobs.3679.space";
         };
 
         trading-bot = {
@@ -1161,7 +1154,6 @@ in {
             "calibre-web-auto"
             "forgejo"
             "immich"
-            "job-ops"
             "kept"
             "kitchenowl"
             "linkding"
