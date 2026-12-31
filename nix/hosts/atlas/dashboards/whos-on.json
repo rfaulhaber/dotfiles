@@ -1,0 +1,276 @@
+{
+  "uid": "whos-on",
+  "title": "Who's on",
+  "description": "Who is watching, listening or playing right now, and what else a restart would interrupt. bin/whos-on.nu on vulcan checks every 30 seconds.",
+  "tags": ["activity"],
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "graphTooltip": 0,
+  "fiscalYearStartMonth": 0,
+  "timezone": "",
+  "weekStart": "",
+  "time": { "from": "now-1h", "to": "now" },
+  "refresh": "30s",
+  "timepicker": { "refresh_intervals": ["10s", "30s", "1m", "5m"] },
+  "annotations": { "list": [] },
+  "templating": { "list": [] },
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Servers",
+      "description": "Unknown means a service could not be asked and nobody is seen playing on the others, or that the check itself has stopped.",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "max by (server) (whos_on_server_state and on () (time() - whos_on_checked_timestamp_seconds < 120)) or max by (server) (last_over_time(whos_on_server_state[7d])) * 0 + 3",
+          "legendFormat": "{{server}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "unknown",
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "text", "value": null }] },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": { "text": "Idle", "color": "green", "index": 0 },
+                "1": { "text": "Paused or left open", "color": "yellow", "index": 1 },
+                "2": { "text": "In use", "color": "orange", "index": 2 },
+                "3": { "text": "Unknown", "color": "purple", "index": 3 }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "vertical",
+        "textMode": "value_and_name",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "People playing",
+      "description": "Paused streams and games left open don't count.",
+      "gridPos": { "x": 12, "y": 0, "w": 4, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "max(whos_on_people) and on () (time() - whos_on_checked_timestamp_seconds < 120) and on () (max(whos_on_people) > 0 or min(whos_on_service_up) == 1)",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "unknown",
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [{ "color": "purple", "value": null }, { "color": "green", "value": 0 }, { "color": "orange", "value": 1 }]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Also running",
+      "description": "Backups, CI jobs, Nix builds, scrubs and deploys on the servers that have any.",
+      "gridPos": { "x": 16, "y": 0, "w": 8, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "max by (host, task) (server_task_running != 0) and on (host) (time() - node_textfile_mtime_seconds{file=~\".*/server_tasks.prom\"} < 120)",
+          "legendFormat": "{{host}}: {{task}}",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "(max by (host) (last_over_time(server_task_running[7d])) * 0 - 1) unless on (host) (time() - node_textfile_mtime_seconds{file=~\".*/server_tasks.prom\"} < 120)",
+          "legendFormat": "{{host}}: everything",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "nothing",
+          "color": { "mode": "thresholds" },
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "text", "value": null }] },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": { "text": "unknown", "color": "purple", "index": 0 },
+                "1": { "text": "running", "color": "orange", "index": 1 }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "horizontal",
+        "textMode": "value_and_name",
+        "text": { "titleSize": 14, "valueSize": 18 },
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }
+      }
+    },
+    {
+      "id": 4,
+      "type": "table",
+      "title": "Right now",
+      "description": "Read live from vulcan and never stored in Prometheus. \"Since\" is when this was first seen, to within 30 seconds. Wolf can't tell a device in its menu from one that disconnected.",
+      "gridPos": { "x": 0, "y": 5, "w": 24, "h": 10 },
+      "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "whos-on" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "yesoreyeram-infinity-datasource", "uid": "whos-on" },
+          "type": "json",
+          "source": "url",
+          "format": "table",
+          "parser": "backend",
+          "url": "/now.json",
+          "url_options": { "method": "GET", "data": "" },
+          "root_selector": "rows",
+          "columns": [
+            { "selector": "service", "text": "Service", "type": "string" },
+            { "selector": "who", "text": "Who", "type": "string" },
+            { "selector": "what", "text": "What", "type": "string" },
+            { "selector": "state", "text": "State", "type": "string" },
+            { "selector": "since", "text": "Since", "type": "timestamp_epoch" },
+            { "selector": "server", "text": "Server", "type": "string" },
+            { "selector": "checked", "text": "Checked", "type": "timestamp_epoch" }
+          ],
+          "filters": []
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "renameByName": {},
+            "indexByName": { "Service": 0, "Who": 1, "What": 2, "State": 3, "Since": 4, "Server": 5, "Checked": 6 }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "",
+          "custom": { "align": "left", "cellOptions": { "type": "auto" }, "filterable": false },
+          "mappings": [],
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "text", "value": null }] }
+        },
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "State" },
+            "properties": [
+              { "id": "custom.cellOptions", "value": { "type": "color-text" } },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "playing": { "color": "orange", "index": 0 },
+                      "paused": { "color": "yellow", "index": 1 },
+                      "left open": { "color": "yellow", "index": 2 },
+                      "in menu or disconnected": { "color": "yellow", "index": 3 },
+                      "could not check": { "color": "purple", "index": 4 }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": { "id": "byRegexp", "options": "Since|Checked" },
+            "properties": [{ "id": "unit", "value": "dateTimeFromNow" }]
+          },
+          { "matcher": { "id": "byName", "options": "Service" }, "properties": [{ "id": "custom.width", "value": 120 }] },
+          { "matcher": { "id": "byName", "options": "Server" }, "properties": [{ "id": "custom.width", "value": 100 }] },
+          { "matcher": { "id": "byName", "options": "Who" }, "properties": [{ "id": "custom.width", "value": 170 }] },
+          { "matcher": { "id": "byName", "options": "State" }, "properties": [{ "id": "custom.width", "value": 190 }] },
+          { "matcher": { "id": "byRegexp", "options": "Since|Checked" }, "properties": [{ "id": "custom.width", "value": 150 }] },
+          { "matcher": { "id": "byName", "options": "What" }, "properties": [{ "id": "custom.minWidth", "value": 200 }] }
+        ]
+      },
+      "options": { "showHeader": true, "cellHeight": "sm", "footer": { "show": false } }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Most streams at once, per hour",
+      "description": "Paused streams and games left open don't count.",
+      "gridPos": { "x": 0, "y": 15, "w": 24, "h": 8 },
+      "timeFrom": "7d",
+      "interval": "1h",
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "max_over_time((sum by (service) (whos_on_streams{state=\"playing\"} and on () (time() - whos_on_checked_timestamp_seconds < 120)))[1h:1m])",
+          "legendFormat": "{{service}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0,
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 0,
+            "barAlignment": -1,
+            "stacking": { "mode": "normal", "group": "A" }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "showLegend": true, "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      }
+    }
+  ]
+}

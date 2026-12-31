@@ -1,10 +1,13 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }: let
   lan = lib.mapAttrs (_: h: h.address) (import ../../modules/ssh/fleet.nix).hosts;
   inherit (lib.importJSON ../janus/ips.json) netbirdOverlay;
+  # modules.services.whos-on on vulcan.
+  whosOnPort = 4967;
 in {
   modules.linux.oci = {
     enable = true;
@@ -41,7 +44,7 @@ in {
     # Every private address a container may dial, whether in this file or in
     # the app's own settings.
     networks = {
-      # Prometheus's scrape targets.
+      # Prometheus's scrape targets, and what Grafana reads for "Who's on".
       observability.lanAccess = let
         inherit (config.services.prometheus.exporters) node smartctl zfs blackbox;
         podmanExporter = config.modules.linux.oci.services.podman-exporter.port;
@@ -52,7 +55,7 @@ in {
         }
         {
           address = lan.vulcan;
-          tcpPorts = [node.port smartctl.port zfs.port podmanExporter];
+          tcpPorts = [node.port smartctl.port zfs.port podmanExporter whosOnPort];
         }
         {
           address = lan.pallas;
@@ -1114,6 +1117,17 @@ in {
           # The PocketID client's redirect URI must match this exactly.
           rootUrl = "https://grafana.h.3679.space";
           dashboardsPath = ./dashboards;
+          plugins = [pkgs.grafanaPlugins.yesoreyeram-infinity-datasource];
+          extraDatasources = [
+            {
+              name = "Who's on";
+              uid = "whos-on";
+              type = "yesoreyeram-infinity-datasource";
+              access = "proxy";
+              url = "http://${lan.vulcan}:${toString whosOnPort}";
+              jsonData.allowedHosts = ["http://${lan.vulcan}:${toString whosOnPort}"];
+            }
+          ];
           oidc = {
             enable = true;
             issuerUrl = "https://auth.3679.space";

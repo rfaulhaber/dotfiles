@@ -40,6 +40,9 @@
           nix-cache = {};
           "netbird/setup-key" = {};
           "github-runner/token" = {};
+          "whos-on/jellyfin-api-key" = {};
+          "whos-on/plex-token" = {};
+          "whos-on/navidrome-api-key" = {};
         };
       };
     };
@@ -104,6 +107,30 @@
       scheduled-reboot = {
         enable = true;
         checks.openFilesUnder = ["/mnt/media/movies" "/mnt/media/tv"];
+      };
+      # Runs here because only root on this host can open Wolf's socket.
+      whos-on = {
+        enable = true;
+        port = 4967;
+        interface = "lan0";
+        # Grafana, on atlas.
+        allowedSources = [(import ../../modules/ssh/fleet.nix).hosts.atlas.address];
+        services = {
+          jellyfin = {
+            url = "http://127.0.0.1:8096";
+            tokenFile = config.sops.secrets."whos-on/jellyfin-api-key".path;
+          };
+          plex = {
+            url = "http://127.0.0.1:32400";
+            tokenFile = config.sops.secrets."whos-on/plex-token".path;
+          };
+          navidrome = {
+            server = "atlas";
+            url = "https://music.h.3679.space";
+            tokenFile = config.sops.secrets."whos-on/navidrome-api-key".path;
+          };
+          wolf.socket = "/tmp/sockets/wolf.sock";
+        };
       };
       ssh = {
         enable = true;

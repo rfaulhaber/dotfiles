@@ -2,7 +2,8 @@
 
 # Reboots a server when a reboot is due and nothing is running that it would
 # interrupt. `run` does that, `check` prints the decision and what is in the way
-# without rebooting, and `status` writes the metrics node_exporter publishes.
+# without rebooting, `status` writes the metrics node_exporter publishes, and
+# `tasks` does the same for the work a reboot would interrupt.
 # The settings are in the JSON file named by $env.SCHEDULED_REBOOT_CONFIG, and
 # $env.SCHEDULED_REBOOT_ROOT prefixes every path read or written.
 
@@ -174,21 +175,26 @@ def wolf []: nothing -> any {
     if ($occupied | any { $in }) { "a Wolf session is open" }
 }
 
-# A check that fails counts as busy, so that a broken one never allows a reboot.
-def busy-reasons [settings: record]: nothing -> list<string> {
+# `task` names the checks that look for work the host is doing on its own.
+def checks [settings: record]: nothing -> table {
     [
-        [name, enabled, check];
-        [deploy, true, { deploy }]
-        [uptime, true, { recent-boot }]
-        [peer_dns, ($settings.peer_dns != null), { peer-dns $settings.peer_dns }]
-        [ci_jobs, $settings.ci_jobs, { ci-jobs }]
-        [nix_builds, $settings.nix_builds, { nix-builds }]
-        [backup, $settings.backup, { backup }]
-        [scrub, $settings.scrub, { scrub }]
-        [open_files, ($settings.open_files_under | is-not-empty), { open-files $settings.open_files_under }]
-        [wolf, $settings.wolf, { wolf }]
+        [name, enabled, task, check];
+        [deploy, true, "deploy", { deploy }]
+        [uptime, true, null, { recent-boot }]
+        [peer_dns, ($settings.peer_dns != null), null, { peer-dns $settings.peer_dns }]
+        [ci_jobs, $settings.ci_jobs, "CI job", { ci-jobs }]
+        [nix_builds, $settings.nix_builds, "Nix build", { nix-builds }]
+        [backup, $settings.backup, "backup", { backup }]
+        [scrub, $settings.scrub, "scrub or resilver", { scrub }]
+        [open_files, ($settings.open_files_under | is-not-empty), null, { open-files $settings.open_files_under }]
+        [wolf, $settings.wolf, null, { wolf }]
     ]
     | where enabled
+}
+
+# A check that fails counts as busy, so that a broken one never allows a reboot.
+def busy-reasons [settings: record]: nothing -> list<string> {
+    checks $settings
     | each {|row|
         try { do $row.check } catch {|err|
             print -e $"scheduled-reboot: ($row.name): ($err.msg)"
@@ -246,7 +252,7 @@ def write-atomically [path: string]: string -> nothing {
 
 # Reboot a server when it is due and idle.
 def main [] {
-    fail "expected run, check or status"
+    fail "expected run, check, status or tasks"
 }
 
 # Reboot if a reboot is due and nothing is in the way.
@@ -297,4 +303,22 @@ def "main status" [] {
         ]
     }
     $samples | each { $"($in)\n" } | str join | write-atomically ($metrics | path join scheduled_reboot.prom)
+}
+
+# Write which of the host's own tasks are running, for node_exporter: 1 for
+# running, 0 for not, and -1 for one that could not be checked.
+def "main tasks" [] {
+    let metrics = rooted /var/lib/scheduled-reboot/metrics
+    mkdir $metrics
+    checks (load-settings)
+    | where task != null
+    | each {|row|
+        let running = try { (do $row.check) != null | into int } catch {|err|
+            print -e $"scheduled-reboot: ($row.name): ($err.msg)"
+            -1
+        }
+        $"server_task_running{task=\"($row.task)\"} ($running)\n"
+    }
+    | str join
+    | write-atomically ($metrics | path join server_tasks.prom)
 }
