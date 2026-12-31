@@ -24,6 +24,7 @@
     ./sudo-rs
     ./syncthing
     ./systemd
+    ./whos-on
     ./yubikey
     ./zfs
   ];
