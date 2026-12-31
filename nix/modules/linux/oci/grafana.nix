@@ -120,6 +120,22 @@ in {
       ];
     };
 
+    extraDatasources = mkOption {
+      description = "Datasources provisioned alongside `datasources`.";
+      type = types.listOf types.attrs;
+      default = [];
+    };
+
+    plugins = mkOption {
+      description = ''
+        Plugins to mount into Grafana, so that starting it downloads nothing.
+        They have to be left as published, or Grafana rejects their signature.
+      '';
+      type = types.listOf types.package;
+      default = [];
+      example = literalExpression "[pkgs.grafanaPlugins.yesoreyeram-infinity-datasource]";
+    };
+
     dashboardsPath = mkOption {
       description = ''
         Nix path to a directory of dashboard *.json files. The path is
@@ -261,7 +277,7 @@ in {
   config = mkIf cfg.enable (let
     datasourcesYaml = builtins.toJSON {
       apiVersion = 1;
-      inherit (cfg) datasources;
+      datasources = cfg.datasources ++ cfg.extraDatasources;
     };
 
     # If substitutions are configured, copy the dashboards into a
@@ -398,6 +414,7 @@ in {
           "${cfg.baseDir}:/var/lib/grafana"
           "${config.sops.templates."grafana-datasources".path}:/etc/grafana/provisioning/datasources/datasources.yaml:ro"
         ]
+        ++ map (plugin: "${plugin}:/var/lib/grafana/plugins/${plugin.pname}:ro") cfg.plugins
         ++ optionals (cfg.dashboardsPath != null) [
           "${processedDashboardsPath}:/etc/grafana/provisioning/dashboards/files:ro"
           "${config.sops.templates."grafana-dashboards-provider".path}:/etc/grafana/provisioning/dashboards/provider.yaml:ro"
@@ -430,9 +447,11 @@ in {
         # directory if missing, fixes owner/perms if present, no-op if
         # already correct. Leading `+` runs as root regardless of any
         # User= setting.
-        serviceConfig.ExecStartPre = [
-          "+${pkgs.coreutils}/bin/install -d -o ${toString cfg.user.uid} -g ${toString cfg.user.gid} -m 0755 ${cfg.baseDir}"
-        ];
+        serviceConfig.ExecStartPre =
+          map (dir: "+${pkgs.coreutils}/bin/install -d -o ${toString cfg.user.uid} -g ${toString cfg.user.gid} -m 0755 ${dir}")
+          # Podman would create the plugin directory as root, and Grafana
+          # installs its own bundled plugins there.
+          ([cfg.baseDir] ++ optional (cfg.plugins != []) "${cfg.baseDir}/plugins");
       }
     ];
 
