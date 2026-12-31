@@ -142,7 +142,15 @@ in {
       # An inotify watch established before the dataset mounts would sit on
       # the shadowed mountpoint inode and never fire (mounting generates no
       # inotify event), so only start watching once declarative datasets exist.
-      after = ["zfs-manage-datasets.service"];
+      after = ["zfs-manage-datasets.service" "sysinit.target"];
+      # Path units default to Before=paths.target, which basic.target waits for.
+      # zfs-manage-datasets itself starts after basic.target, so that default
+      # makes an ordering cycle, and systemd breaks it by dropping a job. The
+      # other defaults are restated here.
+      unitConfig.DefaultDependencies = false;
+      requires = ["sysinit.target"];
+      before = ["shutdown.target"];
+      conflicts = ["shutdown.target"];
       # Matches album zips, loose singles and junk alike. The script's scratch
       # dir is dot-prefixed and lives at watchDir, not under incoming/, so it
       # stays outside this glob twice over.
