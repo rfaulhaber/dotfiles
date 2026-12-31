@@ -139,6 +139,10 @@ def metrics []: nothing -> list<string> {
   open --raw (under-root /var/lib/scheduled-reboot/metrics/scheduled_reboot.prom) | lines
 }
 
+def task-metrics []: nothing -> list<string> {
+  open --raw (under-root /var/lib/scheduled-reboot/metrics/server_tasks.prom) | lines
+}
+
 $env.SCRIPT = $script
 
 print "not due"
@@ -487,6 +491,32 @@ do {
   stub dig $"touch '($env.CASE)/dig-calls'; echo 192.0.2.1"
   assert-not-due
   assert not ($env.CASE | path join dig-calls | path exists)
+}
+
+print "tasks: only the enabled ones, and never a reboot"
+do {
+  new-case
+  new-kernel
+  assert-output tasks ""
+  assert equal (task-metrics) ['server_task_running{task="deploy"} 0']
+  assert equal (reboots) 0
+}
+
+print "tasks: running, idle and unknown"
+do {
+  new-case
+  configure {manual: true, ci_jobs: true, nix_builds: true, backup: true, scrub: true, wolf: true, peer_dns: "192.0.2.53"}
+  processes "Runner.Worker"
+  systemctl-stub "echo activating; exit 3"
+  stub zpool "exit 1"
+  assert-output tasks ""
+  assert equal (task-metrics) [
+    'server_task_running{task="deploy"} 0'
+    'server_task_running{task="CI job"} 1'
+    'server_task_running{task="Nix build"} 0'
+    'server_task_running{task="backup"} 1'
+    'server_task_running{task="scrub or resilver"} -1'
+  ]
 }
 
 print "manual"

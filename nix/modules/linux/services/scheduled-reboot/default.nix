@@ -14,6 +14,9 @@
   # The script writes here and takes no setting for it.
   metricsDir = "/var/lib/scheduled-reboot/metrics";
 
+  # A host with none of these has no work of its own worth watching for.
+  reportTasks = cfg.checks.ciJobs || cfg.checks.nixBuilds || cfg.checks.backup || cfg.checks.scrub;
+
   configFile = pkgs.writeText "scheduled-reboot.json" (builtins.toJSON {
     manual = cfg.schedule == null;
     max_uptime_days = cfg.maxUptimeDays;
@@ -132,6 +135,19 @@ in {
         };
       };
 
+      # For the "Who's on" dashboard, which lists what a restart would interrupt.
+      server-tasks = mkIf reportTasks {
+        description = "Record which of the host's own tasks are running";
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${scheduled-reboot}/bin/scheduled-reboot tasks";
+          # Keeps systemd's two lines per run out of the journal, but not what
+          # the script prints, which would otherwise be logged as info.
+          LogLevelMax = "notice";
+          SyslogLevel = "notice";
+        };
+      };
+
       scheduled-reboot = mkIf (cfg.schedule != null) {
         description = "Reboot if one is due and nothing is in the way";
         # A deploy must never be what runs this.
@@ -150,6 +166,15 @@ in {
         timerConfig = {
           OnBootSec = "1min";
           OnCalendar = "hourly";
+        };
+      };
+
+      server-tasks = mkIf reportTasks {
+        wantedBy = ["timers.target"];
+        timerConfig = {
+          OnBootSec = "1min";
+          OnUnitActiveSec = "30s";
+          AccuracySec = "1s";
         };
       };
 
