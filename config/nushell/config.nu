@@ -1,5 +1,6 @@
 # Nushell Config File
 
+use self
 use themes
 let theme = (themes tokyo-night)
 
