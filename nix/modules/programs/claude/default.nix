@@ -581,7 +581,6 @@ in {
             // genAttrs [
               "declauding"
               "gating"
-              "reasoning-semiformally"
               "writing-instructions"
             ] (name: "${inputs.oaustegard-claude-skills}/${name}");
 
