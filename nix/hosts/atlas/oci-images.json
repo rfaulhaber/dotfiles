@@ -2,7 +2,7 @@
   "bazarr": {
     "image": {
       "version": "latest",
-      "digest": "sha256:492fc7168d647b0e01d4b1ebe4189f5d860aa67f58672cb91ea92bfd450831d9"
+      "digest": "sha256:8407a4208d7588b6dea994dec1e51268cf749c88d2931239d720fe01f0c44966"
     }
   },
   "bookorbit": {
@@ -20,7 +20,7 @@
   "calibre": {
     "image": {
       "version": "latest",
-      "digest": "sha256:a04517f50765c1adf1b28ebbc8114a9d274b793ebabcba124bfbda717ca337d7"
+      "digest": "sha256:aa3b09eb53fb97caa3f6ef0c359fc93434ced9f6f89a26f6dd57296ae58da532"
     }
   },
   "calibre-web-auto": {
@@ -50,7 +50,7 @@
   "gluetun": {
     "image": {
       "version": "latest",
-      "digest": "sha256:c82194893755302d2c4207e8a1a78a465eda14ca905e840b67b52bd248e82c44"
+      "digest": "sha256:663048f4e4d141ed513c218893966a73e63dcce6ea679f6bd633db28e05faa2f"
     }
   },
   "grafana": {
@@ -79,8 +79,8 @@
   },
   "kept": {
     "image": {
-      "version": "1.9.12",
-      "digest": "sha256:58d1a007863bc1c87acdc7cab198d3ccd2d2c6507ee7ff405338ccf9a16e0054"
+      "version": "1.9.13",
+      "digest": "sha256:d79b34441a0c9ac4b5315dc8e27f22812059b49ee1789b8808323044f29cfcce"
     }
   },
   "kitchenowl": {
@@ -92,7 +92,7 @@
   "lidarr": {
     "image": {
       "version": "nightly",
-      "digest": "sha256:c2bfb253b71a75c26957ef61b88301033696b0670f281266ce5fb87daa7134c0"
+      "digest": "sha256:e3cdb92e11b7467dcd0f13e24e542f1fa84209aaf8012ae7451b4bcf988e62f2"
     }
   },
   "linkding": {
@@ -134,7 +134,7 @@
   "nzbget": {
     "image": {
       "version": "latest",
-      "digest": "sha256:481dd915f49ab3f83cc3b139d3b5f9e2464fcac0f20f82fe947263b73b0e9c97"
+      "digest": "sha256:c8b1e95467193a585511cf9ab67be65d8afbea6e03da31958b235ba0049aad89"
     }
   },
   "paperless": {
@@ -182,7 +182,7 @@
   "recyclarr": {
     "image": {
       "version": "9",
-      "digest": "sha256:a6fc5ce8b9597e05d525520812dfc9fad6e589929fc63de714ed3336894601eb"
+      "digest": "sha256:0e9c10b044b092ec5e00bd0fc6b0a31e7b9db6c3d107865cb11cd4564d9a8b6d"
     }
   },
   "requestrr": {
@@ -212,7 +212,7 @@
   "sonarr": {
     "image": {
       "version": "latest",
-      "digest": "sha256:d6bac2bcea29983e4588289bfcea8264639a7f2fce5d2a71af2c4283c15e9293"
+      "digest": "sha256:ef73b1d80bb71ca20de19b95079b714cab67b685ecf9e6b442cabdbb1da9fbd7"
     }
   },
   "soularr": {
@@ -248,7 +248,7 @@
   "sure": {
     "image": {
       "version": "latest",
-      "digest": "sha256:c7b53914061987d2a8bd48075e95aecba919d956056dabc47df5a964e60480b4"
+      "digest": "sha256:223f5b91083fee61f1cc6b602cfe5cd625b619affe618c9731fc42a53c165903"
     },
     "postgres": {
       "image": {
